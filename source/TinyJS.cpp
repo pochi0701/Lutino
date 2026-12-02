@@ -134,15 +134,15 @@
  //#define TINYJS_CALL_STACK
 
 namespace {
-class ScriptStateGuard {
-public:
-	explicit ScriptStateGuard(std::function<void()> restore) : restore_(restore) {}
-	~ScriptStateGuard() { restore_(); }
-	ScriptStateGuard(const ScriptStateGuard&) = delete;
-	ScriptStateGuard& operator=(const ScriptStateGuard&) = delete;
-private:
-	std::function<void()> restore_;
-};
+	class ScriptStateGuard {
+	public:
+		explicit ScriptStateGuard(std::function<void()> restore) : restore_(restore) {}
+		~ScriptStateGuard() { restore_(); }
+		ScriptStateGuard(const ScriptStateGuard&) = delete;
+		ScriptStateGuard& operator=(const ScriptStateGuard&) = delete;
+	private:
+		std::function<void()> restore_;
+	};
 }
 
 /// <summary>
@@ -1885,7 +1885,7 @@ const wString& CTinyJS::execute(const wString& code, ExecuteModes executeMode)
 #ifdef TINYJS_CALL_STACK
 		call_stack = oldCallStack;
 #endif
-	});
+		});
 	lex = newLex.get();
 #ifdef TINYJS_CALL_STACK
 	call_stack.clear();
@@ -1947,7 +1947,7 @@ CScriptVarLink CTinyJS::evaluateComplex(const wString& code)
 #ifdef TINYJS_CALL_STACK
 		call_stack = oldCallStack;
 #endif
-	});
+		});
 	lex = newLex.get();
 #ifdef TINYJS_CALL_STACK
 	call_stack.clear();
@@ -2154,7 +2154,7 @@ CScriptVarLink* CTinyJS::functionCall(bool& execute, CScriptVarLink* function, C
 #ifdef TINYJS_CALL_STACK
 			call_stack.resize(callDepth);
 #endif
-		});
+			});
 		scopes.push_back(functionRoot);
 #ifdef TINYJS_CALL_STACK
 		call_stack.push_back(function->name + " from " + lex->getPosition());
@@ -2639,7 +2639,6 @@ CScriptVarLink* CTinyJS::ternary(bool& execute)
 		bool noexec = false;
 		lex->match(LEX_TYPES::LEX_QUESTION);
 		if (!execute) {
-			CLEAN(lhs);
 			CLEAN(base(noexec));
 			lex->match(LEX_TYPES::LEX_COL);
 			CLEAN(base(noexec));

@@ -2685,7 +2685,6 @@ int _DBDisConnect(wString& key)
 /// <returns>SQLクエリの実行結果、またはエラーメッセージを含むwString。キーが見つからない場合は"ERROR KEY NOT FOUND"を返します。</returns>
 wString _DBSQL(const wString& key, wString& sql)
 {
-	static int cntt = 0;
 	if (connects->count(key) > 0) {
 		std::lock_guard<std::mutex> lock(mtx);
 		wString retStr;
@@ -2710,7 +2709,6 @@ wString _DBSQL(const wString& key, wString& sql)
 				return retStr;
 			}
 			else {
-				int a = cntt++;
 				return "OK";
 			}
 		default:

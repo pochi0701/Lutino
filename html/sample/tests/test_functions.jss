@@ -20,6 +20,13 @@ function t(label, ok) {
     if (ok) pass++;
 }
 
+// Nested ternaries in unselected branches must be parsed without execution.
+var ternarySideEffect = 0;
+var ternaryValue = 7;
+t("ternary skipped false branch", (true ? 1 : (1 ? (ternarySideEffect = 1) : 3)) == 1 && ternarySideEffect == 0);
+t("ternary skipped true branch", (false ? (ternaryValue ? 2 : (ternarySideEffect = 1)) : 4) == 4 && ternarySideEffect == 0);
+t("ternary nested branches", (true ? (false ? 1 : 2) : (3 ? 4 : 5)) == 2 && (false ? (1 ? 2 : 3) : (true ? 4 : 5)) == 4);
+
 // Basic globals / utility
 t("charToInt", charToInt("A") == 65);
 t("Integer.parseInt", Integer.parseInt("123") == 123);
@@ -31,6 +38,15 @@ t("atob padding", atob("Zg==") == "f" && atob("Zm8=") == "fo" && atob("Zm9v") ==
 //t("atob unpadded and whitespace", atob(" YW Jj\nZA ") == "abcd" && atob("Zg") == "f");
 var binary = atob("QQBCAP8=");
 t("atob binary", binary.length == 5 && binary.charCodeAt(0) == 65 && binary.charCodeAt(1) == 0 && binary.charCodeAt(2) == 66 && binary.charCodeAt(3) == 0 && btoa(binary) == "QQBCAP8=");
+// Keep comparison checks independent of Base64 decoding.
+var binaryValue = 'A\x00B\x00\xff';
+var sameBinary = 'A\x00B\x00\xff';
+var changedBinary = 'A\x00C\x00\xff';
+var shorterBinary = 'A\x00B';
+t("binary equality", binaryValue.length == 5 && binaryValue.charCodeAt(1) == 0 && binaryValue == sameBinary && !(binaryValue != sameBinary));
+t("binary difference after NUL", !(binaryValue == changedBinary) && binaryValue != changedBinary);
+t("binary different lengths", !(binaryValue == shorterBinary) && binaryValue != shorterBinary);
+t("binary empty", '' == "" && !('' != "") && binaryValue != "");
 t("dirname", dirname("/a/b/c.txt") == "/a/b");
 t("basename", basename("/a/b/c.txt") == "c.txt");
 t("isNaN", isNaN(Math.sqrt(-1)) == 1);
