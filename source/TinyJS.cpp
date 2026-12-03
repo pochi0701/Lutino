@@ -157,6 +157,11 @@ inline static void CLEAN(CScriptVarLink* x)
 		link = nullptr;
 	}
 }
+inline static void CLEANRESET(CScriptVarLink*& v)
+{
+	CLEAN(v);
+	v = nullptr;
+}
 //Create a LINK to point to VAR and free the old link.
 //BUT this is more clever - it tries to keep the old link if it's not owned to save allocations
 inline static void CREATE_LINK(CScriptVarLink*& LINK, CScriptVar* VAR)
@@ -1958,7 +1963,7 @@ CScriptVarLink CTinyJS::evaluateComplex(const wString& code)
 	try {
 		bool execute_flg = true;
 		do {
-			CLEAN(v);
+			CLEANRESET(v);
 			v = base(execute_flg);
 			if (lex->tk != LEX_TYPES::LEX_EOF) lex->match(LEX_TYPES::LEX_SEMICOLON);
 		} while (lex->tk != LEX_TYPES::LEX_EOF);
@@ -1971,7 +1976,7 @@ CScriptVarLink CTinyJS::evaluateComplex(const wString& code)
 			msg.cat_sprintf("\n%d: %s", i, call_stack.at(i).c_str());
 		}
 #endif
-		CLEAN(v);
+		CLEANRESET(v);
 		delete e;
 		e = nullptr;
 
@@ -1979,13 +1984,13 @@ CScriptVarLink CTinyJS::evaluateComplex(const wString& code)
 	}
 	catch (CScriptVarException* e) {
 		std::unique_ptr<CScriptVarException> error(e);
-		CLEAN(v);
+		CLEANRESET(v);
 		throw new CScriptException(e->value ? e->value->getString() : "undefined");
 	}
 
 	if (v) {
 		CScriptVarLink r = *v;
-		CLEAN(v);
+		CLEANRESET(v);
 		return r;
 	}
 	// return undefined...
@@ -2112,7 +2117,7 @@ CScriptVarLink* CTinyJS::functionCall(bool& execute, CScriptVarLink* function, C
 				}
 			}
 
-			CLEAN(value);
+			CLEANRESET(value);
 			argIndex++;
 			if (lex->tk != LEX_TYPES::LEX_R_PARENTHESIS) lex->match(LEX_TYPES::LEX_COMMA);
 			v = v->nextSibling;
@@ -2135,7 +2140,7 @@ CScriptVarLink* CTinyJS::functionCall(bool& execute, CScriptVarLink* function, C
 					argumentsArray->setArrayIndex(argIndex, value->var);
 				}
 			}
-			CLEAN(value);
+			CLEANRESET(value);
 			argIndex++;
 			if (lex->tk != LEX_TYPES::LEX_R_PARENTHESIS) lex->match(LEX_TYPES::LEX_COMMA);
 		}
@@ -2192,7 +2197,7 @@ CScriptVarLink* CTinyJS::functionCall(bool& execute, CScriptVarLink* function, C
 		lex->match(LEX_TYPES::LEX_L_PARENTHESIS);
 		while (lex->tk != LEX_TYPES::LEX_R_PARENTHESIS) {
 			CScriptVarLink* value = base(execute);
-			CLEAN(value);
+			CLEANRESET(value);
 			if (lex->tk != LEX_TYPES::LEX_R_PARENTHESIS) lex->match(LEX_TYPES::LEX_COMMA);
 		}
 		lex->match(LEX_TYPES::LEX_R_PARENTHESIS);
@@ -2255,7 +2260,7 @@ CScriptVarLink* CTinyJS::parsePostfixOps(bool& execute, CScriptVarLink* a, CScri
 				parent = a->var;
 				a = child;
 			}
-			CLEAN(index);
+			CLEANRESET(index);
 		}
 		else ASSERT(0);
 	}
@@ -2328,7 +2333,7 @@ CScriptVarLink* CTinyJS::factor(bool& execute)
 			if (execute) {
 				CScriptVarLink* a = base(execute);
 				contents->addChild(id, a->var);
-				CLEAN(a);
+				CLEANRESET(a);
 			}
 			// no need to clean here, as it will definitely be used
 			if (lex->tk != LEX_TYPES::LEX_R_BRACE) lex->match(LEX_TYPES::LEX_COMMA);
@@ -2349,7 +2354,7 @@ CScriptVarLink* CTinyJS::factor(bool& execute)
 
 				CScriptVarLink* a = base(execute);
 				contents->addChild(idx_str, a->var);
-				CLEAN(a);
+				CLEANRESET(a);
 			}
 			// no need to clean here, as it will definitely be used
 			if (lex->tk != LEX_TYPES::LEX_R_BRAKET) lex->match(LEX_TYPES::LEX_COMMA);
@@ -2474,7 +2479,7 @@ CScriptVarLink* CTinyJS::term(bool& execute)
 			CScriptVar* res = a->var->mathsOp(b->var, op);
 			CREATE_LINK(a, res);
 		}
-		CLEAN(b);
+		CLEANRESET(b);
 	}
 	return a;
 }
@@ -2509,7 +2514,7 @@ CScriptVarLink* CTinyJS::expression(bool& execute)
 				// in-place add/subtract
 				CScriptVarLink* oldValue = new CScriptVarLink(a->var);
 				a->replaceWith(res);
-				CLEAN(a);
+				CLEANRESET(a);
 				a = oldValue;
 			}
 		}
@@ -2520,7 +2525,7 @@ CScriptVarLink* CTinyJS::expression(bool& execute)
 				CScriptVar* res = a->var->mathsOp(b->var, op);
 				CREATE_LINK(a, res);
 			}
-			CLEAN(b);
+			CLEANRESET(b);
 		}
 	}
 	return a;
@@ -2539,7 +2544,7 @@ CScriptVarLink* CTinyJS::shift(bool& execute)
 		lex->match(op);
 		CScriptVarLink* b = base(execute);
 		int shift_bits = execute ? b->var->getInt() : 0;
-		CLEAN(b);
+		CLEANRESET(b);
 		if (execute) {
 			if (op == LEX_TYPES::LEX_LSHIFT) a->var->setInt(a->var->getInt() << shift_bits);
 			else if (op == LEX_TYPES::LEX_RSHIFT)         a->var->setInt(a->var->getInt() >> shift_bits);
@@ -2575,7 +2580,7 @@ CScriptVarLink* CTinyJS::condition(bool& execute)
 				CREATE_LINK(a, res);
 			}
 		}
-		CLEAN(b);
+		CLEANRESET(b);
 	}
 	return a;
 }
@@ -2622,7 +2627,7 @@ CScriptVarLink* CTinyJS::logic(bool& execute)
 			CScriptVar* res = a->var->mathsOp(b->var, op);
 			CREATE_LINK(a, res);
 		}
-		CLEAN(b);
+		CLEANRESET(b);
 	}
 	return a;
 }
@@ -2645,7 +2650,7 @@ CScriptVarLink* CTinyJS::ternary(bool& execute)
 		}
 		else {
 			bool first = lhs->var->getBool();
-			CLEAN(lhs);
+			CLEANRESET(lhs);
 			if (first) {
 				lhs = base(execute);
 				lex->match(LEX_TYPES::LEX_COL);
@@ -2675,7 +2680,7 @@ CScriptVarLink* CTinyJS::base(bool& execute)
 		if (execute && !lhs->owned) {
 			if (lhs->name.length() > 0) {
 				CScriptVarLink* realLhs = root->addChildNoDup(lhs->name, lhs->var);
-				CLEAN(lhs);
+				CLEANRESET(lhs);
 				lhs = realLhs;
 			}
 			else
@@ -2729,7 +2734,7 @@ CScriptVarLink* CTinyJS::base(bool& execute)
 			}
 			else ASSERT(0);
 		}
-		CLEAN(rhs);
+		CLEANRESET(rhs);
 	}
 	return lhs;
 }
@@ -2852,7 +2857,7 @@ LEX_TYPES  CTinyJS::statement(bool& execute)
 				if (execute) {
 					a->replaceWith(var);
 				}
-				CLEAN(var);
+				CLEANRESET(var);
 			}
 			if (lex->tk != LEX_TYPES::LEX_SEMICOLON)
 				lex->match(LEX_TYPES::LEX_COMMA);
@@ -2889,7 +2894,7 @@ LEX_TYPES  CTinyJS::statement(bool& execute)
 				if (execute) {
 					a->replaceWith(var);
 				}
-				CLEAN(var);
+				CLEANRESET(var);
 			}
 			if (lex->tk != LEX_TYPES::LEX_SEMICOLON)
 				lex->match(LEX_TYPES::LEX_COMMA);
@@ -2928,7 +2933,7 @@ LEX_TYPES  CTinyJS::statement(bool& execute)
 					a->replaceWith(var);
 					a->var->setConst(); // 定数にする
 				}
-				CLEAN(var);
+				CLEANRESET(var);
 			}
 			/// Value not set.
 			if (a != nullptr && !a->var->isConst()) {
@@ -2946,7 +2951,7 @@ LEX_TYPES  CTinyJS::statement(bool& execute)
 		CScriptVarLink* var = base(execute);
 		lex->match(LEX_TYPES::LEX_R_PARENTHESIS);
 		bool cond = execute && var->var->getBool();
-		CLEAN(var);
+		CLEANRESET(var);
 		bool noexecute = false; // because we need to be able to write to it
 		ret = statement(cond ? execute : noexecute);
 		if (ret == LEX_TYPES::LEX_R_BREAK || ret == LEX_TYPES::LEX_R_CONTINUE) {
@@ -2968,7 +2973,7 @@ LEX_TYPES  CTinyJS::statement(bool& execute)
 		bool noexecute = false;
 		CScriptVarLink* cond = base(execute);
 		bool loopCond = execute && cond->var->getBool();
-		CLEAN(cond);
+		CLEANRESET(cond);
 		CScriptLex* whileCond = lex->getSubLex(whileCondStart);
 		lex->match(LEX_TYPES::LEX_R_PARENTHESIS);
 		int whileBodyStart = lex->tokenStart;
@@ -2987,7 +2992,7 @@ LEX_TYPES  CTinyJS::statement(bool& execute)
 			lex = whileCond;
 			cond = base(execute);
 			loopCond = execute && cond->var->getBool();
-			CLEAN(cond);
+			CLEANRESET(cond);
 			if (loopCond) {
 				whileBody->reset();
 				lex = whileBody;
@@ -3025,7 +3030,7 @@ LEX_TYPES  CTinyJS::statement(bool& execute)
 		bool condExecute = execute && (ret != LEX_TYPES::LEX_R_BREAK);
 		CScriptVarLink* cond = base(condExecute ? execute : noexecute);
 		bool loopCond = condExecute && cond->var->getBool();
-		CLEAN(cond);
+		CLEANRESET(cond);
 		CScriptLex* doCond = lex->getSubLex(doCondStart);
 		lex->match(LEX_TYPES::LEX_R_PARENTHESIS);
 		lex->match(LEX_TYPES::LEX_SEMICOLON);
@@ -3042,7 +3047,7 @@ LEX_TYPES  CTinyJS::statement(bool& execute)
 			lex = doCond;
 			cond = base(execute);
 			loopCond = cond->var->getBool();
-			CLEAN(cond);
+			CLEANRESET(cond);
 		}
 		lex = oldLex;
 		delete doBody;
@@ -3075,7 +3080,7 @@ LEX_TYPES  CTinyJS::statement(bool& execute)
 		bool noexecute = false;
 		CScriptVarLink* cond = base(execute); // condition
 		bool loopCond = execute && cond->var->getBool();
-		CLEAN(cond);
+		CLEANRESET(cond);
 		std::unique_ptr<CScriptLex> forCond(lex->getSubLex(forCondStart));
 		lex->match(LEX_TYPES::LEX_SEMICOLON);
 		int forIterStart = lex->tokenStart;
@@ -3104,7 +3109,7 @@ LEX_TYPES  CTinyJS::statement(bool& execute)
 				lex = forCond.get();
 				cond = base(execute);
 				loopCond = cond->var->getBool();
-				CLEAN(cond);
+				CLEANRESET(cond);
 				if (execute && loopCond) {
 					forBody->reset();
 					lex = forBody.get();
@@ -3150,7 +3155,7 @@ LEX_TYPES  CTinyJS::statement(bool& execute)
 			}
 			execute = false;
 		}
-		CLEAN(result);
+		CLEANRESET(result);
 		lex->match(LEX_TYPES::LEX_SEMICOLON);
 	}
 	else if (lex->tk == LEX_TYPES::LEX_R_FUNCTION) {
@@ -3161,7 +3166,7 @@ LEX_TYPES  CTinyJS::statement(bool& execute)
 			else
 				scopes.back()->addChildNoDup(funcVar->name, funcVar->var);
 		}
-		CLEAN(funcVar);
+		CLEANRESET(funcVar);
 	}
 	else if (lex->tk == LEX_TYPES::LEX_R_THROW) {
 		lex->match(LEX_TYPES::LEX_R_THROW);
@@ -3171,12 +3176,12 @@ LEX_TYPES  CTinyJS::statement(bool& execute)
 		if (execute) {
 			CScriptVar* throwVal = val->var;
 			throwVal->setRef();
-			CLEAN(val);
+			CLEANRESET(val);
 			CScriptVarException* ex = new CScriptVarException(throwVal);
 			throwVal->unref();
 			throw ex;
 		}
-		CLEAN(val);
+		CLEANRESET(val);
 	}
 	else if (lex->tk == LEX_TYPES::LEX_R_TRY) {
 		lex->match(LEX_TYPES::LEX_R_TRY);
