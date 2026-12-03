@@ -54,6 +54,7 @@ t("isFinite", isFinite(123.5) == 1);
 
 // String methods
 var s = "Hello, World!";
+t("String temporary length", "hello".length == 5);
 t("String.indexOf", s.indexOf("World") == 7);
 t("String.substring", s.substring(0, 5) == "Hello");
 t("String.substr", s.substr(7, 5) == "World");
@@ -104,6 +105,15 @@ var sp = a.splice(1,1);
 t("Array.splice", sp.join(",") == "2" && a.join(",") == "1,3");
 a.remove(3);
 t("Array.remove", a.join(",") == "1");
+
+var sparse = [];
+sparse[3] = 4;
+t("Sparse array JSON", JSON.stringify(sparse).indexOf("null") >= 0);
+t("Sparse array join", sparse.join(",") == "null,null,null,4");
+var sparseFirst = sparse.shift();
+t("Sparse array shift", sparseFirst == null && sparse.join(",") == "null,null,4");
+var sparseCopy = sparse.slice(0, 3);
+t("Sparse array slice", sparseCopy.join(",") == "null,null,4");
 
 // Object helpers / JSON
 var obj = {x:1, y:2};

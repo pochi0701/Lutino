@@ -3056,10 +3056,12 @@ LEX_TYPES  CTinyJS::statement(bool& execute)
 		lex->match(LEX_TYPES::LEX_L_PARENTHESIS);
 
 		// Create a new block scope for `for` header variables declared with let/const
-		CScriptVar* forScope = nullptr;
+		std::unique_ptr<CScriptVar> forScope;
+		auto scopeDepth = scopes.size();
+		ScriptStateGuard scopeGuard([&]() { scopes.resize(scopeDepth); });
 		if (execute) {
-			forScope = new CScriptVar(TINYJS_BLANK_DATA, SCRIPTVAR_FLAGS::SCRIPTVAR_OBJECT);
-			scopes.push_back(forScope);
+			forScope.reset(new CScriptVar(TINYJS_BLANK_DATA, SCRIPTVAR_FLAGS::SCRIPTVAR_OBJECT));
+			scopes.push_back(forScope.get());
 		}
 
 		ret = statement(execute); // initialisation
@@ -3074,11 +3076,11 @@ LEX_TYPES  CTinyJS::statement(bool& execute)
 		CScriptVarLink* cond = base(execute); // condition
 		bool loopCond = execute && cond->var->getBool();
 		CLEAN(cond);
-		CScriptLex* forCond = lex->getSubLex(forCondStart);
+		std::unique_ptr<CScriptLex> forCond(lex->getSubLex(forCondStart));
 		lex->match(LEX_TYPES::LEX_SEMICOLON);
 		int forIterStart = lex->tokenStart;
 		CLEAN(base(noexecute)); // iterator
-		CScriptLex* forIter = lex->getSubLex(forIterStart);
+		std::unique_ptr<CScriptLex> forIter(lex->getSubLex(forIterStart));
 		lex->match(LEX_TYPES::LEX_R_PARENTHESIS);
 
 		// 開始位置
@@ -3086,11 +3088,12 @@ LEX_TYPES  CTinyJS::statement(bool& execute)
 		// lexの最後を求めるために必要
 		ret = statement(loopCond ? execute : noexecute);
 
-		CScriptLex* forBody = lex->getSubLex(forBodyStart);
+		std::unique_ptr<CScriptLex> forBody(lex->getSubLex(forBodyStart));
 		CScriptLex* oldLex = lex;
+		ScriptStateGuard lexerGuard([&]() { lex = oldLex; });
 		if (loopCond) {
 			forIter->reset();
-			lex = forIter;
+			lex = forIter.get();
 			CLEAN(base(execute));
 		}
 		//int loopCount = TINYJS_LOOP_MAX_ITERATIONS;
@@ -3098,13 +3101,13 @@ LEX_TYPES  CTinyJS::statement(bool& execute)
 		if (ret != LEX_TYPES::LEX_R_BREAK) {
 			while (execute && loopCond) {
 				forCond->reset();
-				lex = forCond;
+				lex = forCond.get();
 				cond = base(execute);
 				loopCond = cond->var->getBool();
 				CLEAN(cond);
 				if (execute && loopCond) {
 					forBody->reset();
-					lex = forBody;
+					lex = forBody.get();
 					ret = statement(execute);
 					if (ret == LEX_TYPES::LEX_R_BREAK) {
 						break;
@@ -3115,24 +3118,10 @@ LEX_TYPES  CTinyJS::statement(bool& execute)
 				}
 				if (execute && loopCond) {
 					forIter->reset();
-					lex = forIter;
+					lex = forIter.get();
 					CLEAN(base(execute));
 				}
 			}
-		}
-		lex = oldLex;
-		delete forCond;
-		delete forIter;
-		delete forBody;
-		forCond = nullptr;
-		forIter = nullptr;
-		forBody = nullptr;
-
-		// Pop `for` scope so that header `let/const` do not leak outside
-		if (execute) {
-			scopes.pop_back();
-			delete forScope;
-			forScope = nullptr;
 		}
 	}
 	else if (lex->tk == LEX_TYPES::LEX_R_RETURN) {

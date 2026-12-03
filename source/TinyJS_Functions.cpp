@@ -50,7 +50,7 @@ wString _DBConnect(const wString& database);
 int     _DBDisConnect(wString& key);
 wString _DBSQL(const wString& key, wString& sql);
 
-extern vector<multipart*> mp;
+//extern vector<multipart*> mp;
 
 // ----------------------------------------------- Actual Functions
 void js_print(CScriptVar* v, void* userdata)
@@ -471,7 +471,8 @@ void scIntegerToDateString(CScriptVar* c, void* userdata)
 	char s[128] = {};
 	time_t time = atol(times.c_str());
 	const struct tm* timeptr;
-	timeptr = localtime(&time);
+	struct tm tmbuf;
+	timeptr = localtime_r(&time, &tmbuf);
 	strftime(s, 128, format.c_str(), timeptr);
 	c->getReturnVar()->setString(s);
 }
@@ -989,7 +990,7 @@ void scSetCookie(CScriptVar* c, void* userdata)
 	wString name = c->getParameter("name")->getString();
 	wString value = c->getParameter("value")->getString();
 	time_t  expire = c->getParameter("expire")->getInt() + time(&timer);
-	str.sprintf("Set-Cookie: %s=%s; expires=%s", name.c_str(), value.c_str(), ctime(&expire));
+	str.sprintf("Set-Cookie: %s=%s; expires=%s", name.c_str(), value.c_str(), ctimew(&expire));
 	int res = js->headerBuf->header(str.c_str());
 	int ret = (res == 0) ? true : false;
 	c->getReturnVar()->setInt(ret);
@@ -1218,7 +1219,8 @@ void scArrayPop(CScriptVar* c, void*) {
 	if (len > 0) {
 		CScriptVar* val = arr->getArrayIndex(len - 1);
 		c->getReturnVar()->copyValue(val);
-		arr->setArrayIndex(len - 1, new CScriptVar()); // undefined
+		CScriptVar undefined;
+		arr->setArrayIndex(len - 1, &undefined);
 	}
 	else {
 		c->getReturnVar()->setUndefined();
@@ -1235,7 +1237,8 @@ void scArrayShift(CScriptVar* c, void*) {
 		for (int i = 1; i < len; ++i) {
 			arr->setArrayIndex(i - 1, arr->getArrayIndex(i));
 		}
-		arr->setArrayIndex(len - 1, new CScriptVar()); // undefined
+		CScriptVar undefined;
+		arr->setArrayIndex(len - 1, &undefined);
 	}
 	else {
 		c->getReturnVar()->setUndefined();

@@ -64,6 +64,16 @@ function catchEvalFailure() {
 }
 check("Eval restores interpreter state after an exception", catchEvalFailure());
 
+function catchMultiExpressionEvalFailure() {
+    try {
+        eval("1; 2 + restful('GET', 'invalid-url', '');");
+    } catch (e) {
+        return e.indexOf("Invalid HTTP URL") >= 0;
+    }
+    return false;
+}
+check("Eval releases earlier expression after an exception", catchMultiExpressionEvalFailure());
+
 function nestedThrow() {
     try {
         nativeFailure();
@@ -98,6 +108,30 @@ function finallyAfterCatchFailure() {
     return false;
 }
 check("Finally runs when catch throws", finallyAfterCatchFailure() && finalCount == 2);
+
+function catchLoopFailures() {
+    var caught = 0;
+    var i = 0;
+    try {
+        while (i < 3) {
+            i++;
+            if (i == 2) throw "while";
+        }
+    } catch (e) {
+        if (e == "while") caught++;
+    }
+    i = 0;
+    try {
+        do {
+            i++;
+            if (i == 2) throw "do";
+        } while (i < 3);
+    } catch (e) {
+        if (e == "do") caught++;
+    }
+    return caught == 2;
+}
+check("Loop exceptions restore execution", catchLoopFailures());
 
 function add(a, b) { return a + b; }
 check("Functions still work after exceptions", add(3, 4) == 7 && catchNative());

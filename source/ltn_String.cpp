@@ -2104,19 +2104,21 @@ wString wString::unbase64(void)
 	while (ll > 0) {
 		int s1 = FromBase64tbl[*instr++];
 		int s2 = (ll > 1) ? FromBase64tbl[*instr++] : 0;
+		bool hasSecondOutputByte = ll > 2 && instr[0] != '=';
+		bool hasThirdOutputByte = ll > 3 && instr[1] != '=';
+		int s3 = (ll > 2) ? FromBase64tbl[*instr++] : 0;
+		int s4 = (ll > 3) ? FromBase64tbl[*instr++] : 0;
 		char ch = (char)((s1 << 2) | (s2 >> 4));
-		if (ch) {
-			int s3 = (ll > 2) ? FromBase64tbl[*instr++] : 0;
+		if (ll > 1) {
 			tmpout += ch;
+		}
 			ch = (char)(((s2 & 0x0f) << 4) | (s3 >> 2));
-			if (ch) {
-				int s4 = (ll > 3) ? FromBase64tbl[*instr++] : 0;
+		if (hasSecondOutputByte) {
 				tmpout += ch;
+		}
 				ch = (char)(((s3 & 0x03) << 6) | s4);
-				if (ch) {
+		if (hasThirdOutputByte) {
 					tmpout += ch;
-				}
-			}
 		}
 		ll -= 4;
 	}

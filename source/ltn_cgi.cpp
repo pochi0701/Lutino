@@ -36,7 +36,7 @@
 #include "TinyJS_MathFunctions.h"
 #include "define.h"
 //multipart
-vector<multipart*> mp;
+thread_local vector<multipart*> mp;
 bool split(const char* cut_char, wString& split1, wString& split2);
 //////////////////////////////////////////////////////////////////////////
 int HTTP_RECV_INFO::http_cgi_response(SOCKET accept_socket)
