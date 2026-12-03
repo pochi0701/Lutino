@@ -303,7 +303,7 @@ public:
 	void removeChild(const CScriptVar* child);
 	void removeLink(CScriptVarLink* link); ///< Remove a specific link (this is faster than finding via a child)
 	void removeAllChildren();
-	CScriptVar* getArrayIndex(int idx); ///< The the value at an array index
+	CScriptVarLink getArrayIndex(int idx); ///< The value at an array index
 	void setArrayIndex(int idx, CScriptVar* value); ///< Set the value at an array index
 	int getArrayLength(); ///< If this is an array, return the number of items in it (else 0)
 	int getChildren(); ///< Get the number of children

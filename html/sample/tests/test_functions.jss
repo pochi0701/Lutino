@@ -55,6 +55,7 @@ t("isFinite", isFinite(123.5) == 1);
 // String methods
 var s = "Hello, World!";
 t("String temporary length", "hello".length == 5);
+t("String temporary method chain", "hello".substring(1, 4).indexOf("l") == 1);
 t("String.indexOf", s.indexOf("World") == 7);
 t("String.substring", s.substring(0, 5) == "Hello");
 t("String.substr", s.substr(7, 5) == "World");
@@ -114,8 +115,20 @@ var sparseFirst = sparse.shift();
 t("Sparse array shift", sparseFirst == null && sparse.join(",") == "null,null,4");
 var sparseCopy = sparse.slice(0, 3);
 t("Sparse array slice", sparseCopy.join(",") == "null,null,4");
+var sparseOther = [];
+sparseOther[2] = 9;
+t("Sparse array indexOf", sparseOther.indexOf(9) == 2);
+sparseOther.unshift(5);
+t("Sparse array unshift", sparseOther.join(",") == "5,null,null,9");
+var sparseRemoved = sparseOther.splice(1, 2);
+t("Sparse array splice", sparseRemoved.join(",") == "null,null" && sparseOther.join(",") == "5,9");
 
 // Object helpers / JSON
+function makeTemporaryObject() {
+    return {value: 7, method: function() { return this.value; }, self: function() { return this; }};
+}
+t("Temporary object method receiver", makeTemporaryObject().method() == 7);
+t("Temporary object returned receiver", makeTemporaryObject().self().method() == 7);
 var obj = {x:1, y:2};
 var keys = Object.keys(obj).join(",");
 t("Object.keys", keys.indexOf("x") >= 0 && keys.indexOf("y") >= 0);

@@ -15,6 +15,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/types.h>
+#include <memory>
 #include <vector>
 #ifdef __linux__
 #include <sys/socket.h>
@@ -35,8 +36,6 @@
 #include "TinyJS_Functions.h"
 #include "TinyJS_MathFunctions.h"
 #include "define.h"
-//multipart
-thread_local vector<multipart*> mp;
 bool split(const char* cut_char, wString& split1, wString& split2);
 //////////////////////////////////////////////////////////////////////////
 int HTTP_RECV_INFO::http_cgi_response(SOCKET accept_socket)
@@ -127,6 +126,7 @@ void HTTP_RECV_INFO::jss(SOCKET accept_socket, wString& script_filename, char* q
 		debug_log_output("chdir failed. err = %s", strerror(errno));
 	}
 	int size = results.st_size;
+	std::unique_ptr<char[]> buffer(new char[size + 1]);
 	int fd = myopen(wString(script_filename), O_RDONLY | O_BINARY);
 	/* if we open as text, the number of bytes read may be > the size we read */
 	if (fd < 0) {
@@ -134,11 +134,9 @@ void HTTP_RECV_INFO::jss(SOCKET accept_socket, wString& script_filename, char* q
 		return;
 	}
 
-	char* buffer = new char[size + 1];
 	//long actualRead = fread (buffer+2, 1, size, file);
-	int actualRead = read(fd, buffer, size);
+	int actualRead = read(fd, buffer.get(), size);
 	if (actualRead < 0) {
-		delete[] buffer;
 		close(fd);
 		debug_log_output("ServerSide JavaScript Error end");
 		return;
@@ -157,6 +155,7 @@ void HTTP_RECV_INFO::jss(SOCKET accept_socket, wString& script_filename, char* q
 	wString script2;
 	wString script3;
 	wString script4;
+	vector<std::unique_ptr<multipart>> mp;
 
 	javaScriptThread.root->addChild("_SERVER", new CScriptVar(TINYJS_BLANK_DATA, SCRIPTVAR_FLAGS::SCRIPTVAR_OBJECT));
 	javaScriptThread.root->addChild("_GET", new CScriptVar(TINYJS_BLANK_DATA, SCRIPTVAR_FLAGS::SCRIPTVAR_OBJECT));
@@ -293,9 +292,9 @@ void HTTP_RECV_INFO::jss(SOCKET accept_socket, wString& script_filename, char* q
 					// boundaryの終わり
 					*start = 0;
 					start += boundary.length() + 2;
-					multipart* multip = new multipart();
+					std::unique_ptr<multipart> multip(new multipart());
 					multip->content = start;
-					mp.push_back(multip);
+					mp.push_back(std::move(multip));
 				}
 				// アドレス正規化
 				for (int i = 0; i < mp.size() - 1; i++)
@@ -355,7 +354,7 @@ void HTTP_RECV_INFO::jss(SOCKET accept_socket, wString& script_filename, char* q
 				}
 			}
 		}
-		javaScriptThread.execute(buffer, ExecuteModes::ON_CLIENT);
+		javaScriptThread.execute(buffer.get(), ExecuteModes::ON_CLIENT);
 	}
 	catch (CScriptException* e)
 	{
@@ -366,21 +365,8 @@ void HTTP_RECV_INFO::jss(SOCKET accept_socket, wString& script_filename, char* q
 		transport_send(accept_socket, tmp.c_str(), tmp.length(), 0);
 		delete e;
 		e = nullptr;
-		delete[] buffer;
-		for (auto p : mp)
-		{
-			delete p;
-		}
-		mp.clear();
 		return;
 	}
-	delete[] buffer;
-	// Destroying the objects
-	for (auto p : mp)
-	{
-		delete p;
-	}
-	mp.clear();
 	//debug_log_output("Script was %s\n", script_filename);
 	return;
 }

@@ -357,8 +357,8 @@ void scPregStringReplace(CScriptVar* c, void* userdata)
 		auto rn = arrr->getArrayLength();
 		if (pn == rn) {
 			for (int i = 0; i < pn; i++) {
-				patterns.push_back(arrp->getArrayIndex(i)->getString());
-				replaces.push_back(arrr->getArrayIndex(i)->getString());
+				patterns.push_back(arrp->getArrayIndex(i).var->getString());
+				replaces.push_back(arrr->getArrayIndex(i).var->getString());
 			}
 		}
 	}
@@ -397,8 +397,8 @@ void scReplace(CScriptVar* c, void* userdata)
 		int rn = arrr->getArrayLength();
 		if (pn == rn) {
 			for (int i = 0; i < pn; i++) {
-				patterns.push_back(arrp->getArrayIndex(i)->getString());
-				replaces.push_back(arrr->getArrayIndex(i)->getString());
+				patterns.push_back(arrp->getArrayIndex(i).var->getString());
+				replaces.push_back(arrr->getArrayIndex(i).var->getString());
 			}
 		}
 	}
@@ -656,9 +656,9 @@ void scArrayRemove(CScriptVar* c, void* userdata)
 	std::vector<CScriptVar*> kept;
 	kept.reserve(len);
 	for (int i = 0; i < len; i++) {
-		CScriptVar* v = arr->getArrayIndex(i);
-		if (!v->equals(obj)) {
-			kept.push_back(v->deepCopy());
+		CScriptVarLink v = arr->getArrayIndex(i);
+		if (!v.var->equals(obj)) {
+			kept.push_back(v.var->deepCopy());
 		}
 	}
 
@@ -680,7 +680,7 @@ void scArrayJoin(CScriptVar* c, void* userdata)
 		if (i > 0) {
 			sstr += sep;
 		}
-		sstr += arr->getArrayIndex(i)->getString();
+		sstr += arr->getArrayIndex(i).var->getString();
 	}
 
 	c->getReturnVar()->setString(sstr.c_str());
@@ -1217,8 +1217,8 @@ void scArrayPop(CScriptVar* c, void*) {
 	CScriptVar* arr = c->getParameter("this");
 	int len = arr->getArrayLength();
 	if (len > 0) {
-		CScriptVar* val = arr->getArrayIndex(len - 1);
-		c->getReturnVar()->copyValue(val);
+		CScriptVarLink val = arr->getArrayIndex(len - 1);
+		c->getReturnVar()->copyValue(val.var);
 		CScriptVar undefined;
 		arr->setArrayIndex(len - 1, &undefined);
 	}
@@ -1231,11 +1231,11 @@ void scArrayShift(CScriptVar* c, void*) {
 	CScriptVar* arr = c->getParameter("this");
 	int len = arr->getArrayLength();
 	if (len > 0) {
-		CScriptVar* val = arr->getArrayIndex(0);
-		c->getReturnVar()->copyValue(val);
+		CScriptVarLink val = arr->getArrayIndex(0);
+		c->getReturnVar()->copyValue(val.var);
 		// Shift all elements left
 		for (int i = 1; i < len; ++i) {
-			arr->setArrayIndex(i - 1, arr->getArrayIndex(i));
+			arr->setArrayIndex(i - 1, arr->getArrayIndex(i).var);
 		}
 		CScriptVar undefined;
 		arr->setArrayIndex(len - 1, &undefined);
@@ -1251,7 +1251,7 @@ void scArrayUnshift(CScriptVar* c, void*) {
 	CScriptVar* val = c->getParameter("val");
 	// Shift all elements right
 	for (int i = len; i > 0; --i) {
-		arr->setArrayIndex(i, arr->getArrayIndex(i - 1));
+		arr->setArrayIndex(i, arr->getArrayIndex(i - 1).var);
 	}
 	arr->setArrayIndex(0, val);
 	c->getReturnVar()->setInt(len + 1);
@@ -1263,7 +1263,7 @@ void scArrayIndexOf(CScriptVar* c, void*) {
 	int len = arr->getArrayLength();
 	int found = -1;
 	for (int i = 0; i < len; ++i) {
-		if (arr->getArrayIndex(i)->equals(search)) {
+		if (arr->getArrayIndex(i).var->equals(search)) {
 			found = i;
 			break;
 		}
@@ -1285,7 +1285,7 @@ void scArraySlice(CScriptVar* c, void*) {
 	result->setArray();
 	int idx = 0;
 	for (int i = start; i < end; ++i) {
-		result->setArrayIndex(idx++, arr->getArrayIndex(i));
+		result->setArrayIndex(idx++, arr->getArrayIndex(i).var);
 	}
 }
 
@@ -1303,7 +1303,7 @@ void scArraySplice(CScriptVar* c, void*) {
 	CScriptVar* result = c->getReturnVar();
 	result->setArray();
 	for (int i = 0; i < deleteCount; ++i) {
-		result->setArrayIndex(i, arr->getArrayIndex(start + i)->deepCopy());
+		result->setArrayIndex(i, arr->getArrayIndex(start + i).var->deepCopy());
 	}
 	// Collect new items to insert
 	CScriptVar* args = c->getParameter("arguments");
@@ -1319,13 +1319,13 @@ void scArraySplice(CScriptVar* c, void*) {
 	// Build new array content
 	std::vector<CScriptVar*> newArr;
 	for (int i = 0; i < start; ++i) {
-		newArr.push_back(arr->getArrayIndex(i)->deepCopy());
+		newArr.push_back(arr->getArrayIndex(i).var->deepCopy());
 	}
 	for (auto* v : newItems) {
 		newArr.push_back(v->deepCopy());
 	}
 	for (int i = start + deleteCount; i < len; ++i) {
-		newArr.push_back(arr->getArrayIndex(i)->deepCopy());
+		newArr.push_back(arr->getArrayIndex(i).var->deepCopy());
 	}
 	// Set new array content
 	int newLen = (int)newArr.size();

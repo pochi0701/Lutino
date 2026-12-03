@@ -1310,13 +1310,13 @@ void CScriptVar::removeAllChildren()
 	lastChild = 0;
 }
 
-CScriptVar* CScriptVar::getArrayIndex(int idx)
+CScriptVarLink CScriptVar::getArrayIndex(int idx)
 {
 	char sIdx[64] = {};
 	snprintf(sIdx, sizeof(sIdx), "%d", idx);
 	CScriptVarLink* link = findChild(sIdx);
-	if (link) return link->var;
-	else return new CScriptVar(TINYJS_BLANK_DATA, SCRIPTVAR_FLAGS::SCRIPTVAR_NULL); // undefined
+	if (link) return CScriptVarLink(*link);
+	else return CScriptVarLink(new CScriptVar(TINYJS_BLANK_DATA, SCRIPTVAR_FLAGS::SCRIPTVAR_NULL));
 }
 
 void CScriptVar::setArrayIndex(int idx, CScriptVar* value)
@@ -1749,7 +1749,7 @@ void CScriptVar::getJSON(wString& destination, const wString& linePrefix)
 		//if (len > 10000) len = 10000; // we don't want to get stuck here!
 
 		for (int i = 0; i < len; i++) {
-			getArrayIndex(i)->getJSON(destination, indentedLinePrefix);
+			getArrayIndex(i).var->getJSON(destination, indentedLinePrefix);
 			if (i < len - 1) destination += ",\n";
 		}
 
@@ -2027,7 +2027,9 @@ void CTinyJS::parseFunctionArguments(CScriptVar* funcVar)
 void CTinyJS::addNative(const wString& funcDesc, JSCallback ptr, void* userdata)
 {
 	CScriptLex* oldLex = lex;
-	lex = new CScriptLex(socket, &printed, headerBuf, funcDesc, ExecuteModes::ON_SERVER, &prBuffer, &prPos);
+	std::unique_ptr<CScriptLex> newLex(new CScriptLex(socket, &printed, headerBuf, funcDesc, ExecuteModes::ON_SERVER, &prBuffer, &prPos));
+	ScriptStateGuard lexerGuard([&]() { lex = oldLex; });
+	lex = newLex.get();
 
 	CScriptVar* base_variable = root;
 
@@ -2045,13 +2047,11 @@ void CTinyJS::addNative(const wString& funcDesc, JSCallback ptr, void* userdata)
 		lex->match(LEX_TYPES::LEX_ID);
 	}
 
-	CScriptVar* funcVar = new CScriptVar(TINYJS_BLANK_DATA, SCRIPTVAR_FLAGS::SCRIPTVAR_FUNCTION | SCRIPTVAR_FLAGS::SCRIPTVAR_NATIVE);
+	std::unique_ptr<CScriptVar> funcVar(new CScriptVar(TINYJS_BLANK_DATA, SCRIPTVAR_FLAGS::SCRIPTVAR_FUNCTION | SCRIPTVAR_FLAGS::SCRIPTVAR_NATIVE));
 	funcVar->setCallback(ptr, userdata);
-	parseFunctionArguments(funcVar);
-	delete lex;
-	lex = oldLex;
-
-	base_variable->addChild(funcName, funcVar);
+	parseFunctionArguments(funcVar.get());
+	base_variable->addChild(funcName, funcVar.get());
+	funcVar.release();
 }
 
 CScriptVarLink* CTinyJS::parseFunctionDefinition()
@@ -2064,13 +2064,15 @@ CScriptVarLink* CTinyJS::parseFunctionDefinition()
 		funcName = lex->tkStr;
 		lex->match(LEX_TYPES::LEX_ID);
 	}
-	CScriptVarLink* funcVar = new CScriptVarLink(new CScriptVar(TINYJS_BLANK_DATA, SCRIPTVAR_FLAGS::SCRIPTVAR_FUNCTION), funcName);
+	std::unique_ptr<CScriptVar> function(new CScriptVar(TINYJS_BLANK_DATA, SCRIPTVAR_FLAGS::SCRIPTVAR_FUNCTION));
+	std::unique_ptr<CScriptVarLink> funcVar(new CScriptVarLink(function.get(), funcName));
+	function.release();
 	parseFunctionArguments(funcVar->var);
 	int funcBegin = lex->tokenStart;
 	bool noexecute = false;
 	block(noexecute);
 	funcVar->var->data = lex->getSubString(funcBegin);
-	return funcVar;
+	return funcVar.release();
 }
 
 /// <summary>
@@ -2212,11 +2214,19 @@ CScriptVarLink* CTinyJS::functionCall(bool& execute, CScriptVarLink* function, C
 
 CScriptVarLink* CTinyJS::parsePostfixOps(bool& execute, CScriptVarLink* a, CScriptVarLink* alone)
 {
+	std::unique_ptr<CScriptVarLink> temporaryParent;
+	ScriptStateGuard linkGuard([&]() { CLEAN(a); });
 	/* The parent if we're executing a method call */
 	CScriptVar* parent = 0;
 	while (lex->tk == LEX_TYPES::LEX_L_PARENTHESIS || lex->tk == LEX_TYPES::LEX_DOT || lex->tk == LEX_TYPES::LEX_L_BRAKET) {
 		if (lex->tk == LEX_TYPES::LEX_L_PARENTHESIS) { // ------------------------------------- Function Call
-			a = functionCall(execute, a, parent);
+			CScriptVarLink* result = functionCall(execute, a, parent);
+			if (result != a) CLEAN(a);
+			a = result;
+			if (temporaryParent) {
+				temporaryParent.reset();
+				parent = nullptr;
+			}
 		}
 		else if (lex->tk == LEX_TYPES::LEX_DOT) { // ------------------------------------- Record Access
 			lex->match(LEX_TYPES::LEX_DOT);
@@ -2224,6 +2234,7 @@ CScriptVarLink* CTinyJS::parsePostfixOps(bool& execute, CScriptVarLink* a, CScri
 				CScriptVarLink* current = a;
 				const wString& name = lex->tkStr;
 				CScriptVarLink* child = current->var->findChild(name);
+				bool temporaryLength = false;
 				if (!child) child = findInParentClasses(current->var, name);
 				if (!child) {
 					/* if we haven't found this defined yet, use the built-in
@@ -2231,10 +2242,12 @@ CScriptVarLink* CTinyJS::parsePostfixOps(bool& execute, CScriptVarLink* a, CScri
 					if (current->var->isArray() && name == "length") {
 						int ll = static_cast<int>(current->var->getArrayLength());
 						child = new CScriptVarLink(new CScriptVar(ll));
+						temporaryLength = true;
 					}
 					else if (current->var->isString() && name == "length") {
 						int ll = static_cast<int>(current->var->getString().size());
 						child = new CScriptVarLink(new CScriptVar(ll));
+						temporaryLength = true;
 					}
 					else {
 						child = current->var->addChild(name);
@@ -2247,24 +2260,36 @@ CScriptVarLink* CTinyJS::parsePostfixOps(bool& execute, CScriptVarLink* a, CScri
 					errorMsg = errorMsg + current->name + "' must be defined";
 					throw new CScriptException(errorMsg.c_str());
 				}
+				if (!temporaryLength && !current->owned) {
+					temporaryParent.reset(current);
+				}
 				a = child;
+				if (temporaryLength && !current->owned) {
+					CLEAN(current);
+					parent = nullptr;
+				}
 			}
 			lex->match(LEX_TYPES::LEX_ID);
+			if (temporaryParent && lex->tk != LEX_TYPES::LEX_L_PARENTHESIS) {
+				temporaryParent.release();
+			}
 		}
 		else if (lex->tk == LEX_TYPES::LEX_L_BRAKET) { // ------------------------------------- Array Access
 			lex->match(LEX_TYPES::LEX_L_BRAKET);
 			CScriptVarLink* index = base(execute);
+			ScriptStateGuard indexGuard([&]() { CLEAN(index); });
 			lex->match(LEX_TYPES::LEX_R_BRAKET);
 			if (execute) {
 				CScriptVarLink* child = a->var->findChildOrCreate(index->var->getString());
 				parent = a->var;
 				a = child;
 			}
-			CLEANRESET(index);
 		}
 		else ASSERT(0);
 	}
-	return a;
+	CScriptVarLink* result = a;
+	a = nullptr;
+	return result;
 }
 
 /// <summary>
@@ -2321,7 +2346,7 @@ CScriptVarLink* CTinyJS::factor(bool& execute)
 		return parsePostfixOps(execute, new CScriptVarLink(a));
 	}
 	if (lex->tk == LEX_TYPES::LEX_L_BRACE) {
-		CScriptVar* contents = new CScriptVar(TINYJS_BLANK_DATA, SCRIPTVAR_FLAGS::SCRIPTVAR_OBJECT);
+		std::unique_ptr<CScriptVar> contents(new CScriptVar(TINYJS_BLANK_DATA, SCRIPTVAR_FLAGS::SCRIPTVAR_OBJECT));
 		/* JSON-style object definition */
 		lex->match(LEX_TYPES::LEX_L_BRACE);
 		while (lex->tk != LEX_TYPES::LEX_R_BRACE) {
@@ -2340,10 +2365,12 @@ CScriptVarLink* CTinyJS::factor(bool& execute)
 		}
 
 		lex->match(LEX_TYPES::LEX_R_BRACE);
-		return new CScriptVarLink(contents);
+		CScriptVarLink* result = new CScriptVarLink(contents.get());
+		contents.release();
+		return result;
 	}
 	else if (lex->tk == LEX_TYPES::LEX_L_BRAKET) {
-		CScriptVar* contents = new CScriptVar(TINYJS_BLANK_DATA, SCRIPTVAR_FLAGS::SCRIPTVAR_ARRAY);
+		std::unique_ptr<CScriptVar> contents(new CScriptVar(TINYJS_BLANK_DATA, SCRIPTVAR_FLAGS::SCRIPTVAR_ARRAY));
 		/* JSON-style array */
 		lex->match(LEX_TYPES::LEX_L_BRAKET);
 		int idx = 0;
@@ -2361,7 +2388,9 @@ CScriptVarLink* CTinyJS::factor(bool& execute)
 			idx++;
 		}
 		lex->match(LEX_TYPES::LEX_R_BRAKET);
-		return new CScriptVarLink(contents);
+		CScriptVarLink* result = new CScriptVarLink(contents.get());
+		contents.release();
+		return result;
 	}
 	if (lex->tk == LEX_TYPES::LEX_R_FUNCTION) {
 		CScriptVarLink* funcVar = parseFunctionDefinition();
@@ -2380,8 +2409,10 @@ CScriptVarLink* CTinyJS::factor(bool& execute)
 				return new CScriptVarLink(new CScriptVar());
 			}
 			lex->match(LEX_TYPES::LEX_ID);
-			CScriptVar* obj = new CScriptVar(TINYJS_BLANK_DATA, SCRIPTVAR_FLAGS::SCRIPTVAR_OBJECT);
-			CScriptVarLink* objLink = new CScriptVarLink(obj);
+			std::unique_ptr<CScriptVar> objOwner(new CScriptVar(TINYJS_BLANK_DATA, SCRIPTVAR_FLAGS::SCRIPTVAR_OBJECT));
+			CScriptVar* obj = objOwner.get();
+			std::unique_ptr<CScriptVarLink> objLink(new CScriptVarLink(obj));
+			objOwner.release();
 			if (objClassOrFunc->var->isFunction()) {
 				CLEAN(functionCall(execute, objClassOrFunc, obj));
 			}
@@ -2392,7 +2423,7 @@ CScriptVarLink* CTinyJS::factor(bool& execute)
 					lex->match(LEX_TYPES::LEX_R_PARENTHESIS);
 				}
 			}
-			return objLink;
+			return objLink.release();
 		}
 		else {
 			lex->match(LEX_TYPES::LEX_ID);
@@ -2413,14 +2444,16 @@ CScriptVarLink* CTinyJS::factor(bool& execute)
 /// <returns></returns>
 CScriptVarLink* CTinyJS::unary(bool& execute)
 {
-	CScriptVarLink* a;
+	CScriptVarLink* a = nullptr;
+	ScriptStateGuard linkGuard([&]() { CLEAN(a); });
 	if (lex->tk == LEX_TYPES::LEX_EXCLAMATION) {
 		lex->match(LEX_TYPES::LEX_EXCLAMATION); // binary not
 		a = unary(execute);
 		if (execute) {
 			CScriptVar zero(0);
-			CScriptVar* res = a->var->mathsOp(&zero, LEX_TYPES::LEX_EQUAL);
-			CREATE_LINK(a, res);
+			std::unique_ptr<CScriptVar> res(a->var->mathsOp(&zero, LEX_TYPES::LEX_EQUAL));
+			CREATE_LINK(a, res.get());
+			res.release();
 		}
 	}
 	else if (lex->tk == LEX_TYPES::LEX_TILDA) {
@@ -2434,7 +2467,9 @@ CScriptVarLink* CTinyJS::unary(bool& execute)
 		lex->match(LEX_TYPES::LEX_R_TYPEOF);
 		a = unary(execute);
 		if (execute) {
-			CREATE_LINK(a, new CScriptVar(getTypeOfString(a->var), SCRIPTVAR_FLAGS::SCRIPTVAR_STRING));
+			std::unique_ptr<CScriptVar> res(new CScriptVar(getTypeOfString(a->var), SCRIPTVAR_FLAGS::SCRIPTVAR_STRING));
+			CREATE_LINK(a, res.get());
+			res.release();
 		}
 	}
 	else if (lex->tk == LEX_TYPES::LEX_PLUSPLUS) {
@@ -2443,8 +2478,9 @@ CScriptVarLink* CTinyJS::unary(bool& execute)
 		a = unary(execute);
 		if (execute) {
 			CScriptVar one(1);
-			CScriptVar* res = a->var->mathsOp(&one, LEX_TYPES::LEX_PLUS);
-			a->replaceWith(res);
+			std::unique_ptr<CScriptVar> res(a->var->mathsOp(&one, LEX_TYPES::LEX_PLUS));
+			a->replaceWith(res.get());
+			res.release();
 		}
 	}
 	else if (lex->tk == LEX_TYPES::LEX_MINUSMINUS) {
@@ -2453,14 +2489,17 @@ CScriptVarLink* CTinyJS::unary(bool& execute)
 		a = unary(execute);
 		if (execute) {
 			CScriptVar one(1);
-			CScriptVar* res = a->var->mathsOp(&one, LEX_TYPES::LEX_MINUS);
-			a->replaceWith(res);
+			std::unique_ptr<CScriptVar> res(a->var->mathsOp(&one, LEX_TYPES::LEX_MINUS));
+			a->replaceWith(res.get());
+			res.release();
 		}
 	}
 	else {
 		a = factor(execute);
 	}
-	return a;
+	CScriptVarLink* result = a;
+	a = nullptr;
+	return result;
 }
 
 /// <summary>
@@ -2471,17 +2510,21 @@ CScriptVarLink* CTinyJS::unary(bool& execute)
 CScriptVarLink* CTinyJS::term(bool& execute)
 {
 	CScriptVarLink* a = unary(execute);
+	ScriptStateGuard leftGuard([&]() { CLEAN(a); });
 	while (lex->tk == LEX_TYPES::LEX_MUL || lex->tk == LEX_TYPES::LEX_DIV || lex->tk == LEX_TYPES::LEX_MOD) {
 		LEX_TYPES op = lex->tk;
 		lex->match(lex->tk);
 		CScriptVarLink* b = unary(execute);
+		ScriptStateGuard rightGuard([&]() { CLEAN(b); });
 		if (execute) {
-			CScriptVar* res = a->var->mathsOp(b->var, op);
-			CREATE_LINK(a, res);
+			std::unique_ptr<CScriptVar> res(a->var->mathsOp(b->var, op));
+			CREATE_LINK(a, res.get());
+			res.release();
 		}
-		CLEANRESET(b);
 	}
-	return a;
+	CScriptVarLink* result = a;
+	a = nullptr;
+	return result;
 }
 ////////////////////////////////////////////////////////////////////////////////
 /// <summary>
@@ -2497,10 +2540,12 @@ CScriptVarLink* CTinyJS::expression(bool& execute)
 		negate = true;
 	}
 	CScriptVarLink* a = term(execute);
+	ScriptStateGuard leftGuard([&]() { CLEAN(a); });
 	if (negate) {
 		CScriptVar zero(0);
-		CScriptVar* res = zero.mathsOp(a->var, LEX_TYPES::LEX_MINUS);
-		CREATE_LINK(a, res);
+		std::unique_ptr<CScriptVar> res(zero.mathsOp(a->var, LEX_TYPES::LEX_MINUS));
+		CREATE_LINK(a, res.get());
+		res.release();
 	}
 
 	while (lex->tk == LEX_TYPES::LEX_PLUS || lex->tk == LEX_TYPES::LEX_MINUS ||
@@ -2510,25 +2555,29 @@ CScriptVarLink* CTinyJS::expression(bool& execute)
 		if (op == LEX_TYPES::LEX_PLUSPLUS || op == LEX_TYPES::LEX_MINUSMINUS) {
 			if (execute) {
 				CScriptVar one(1);
-				CScriptVar* res = a->var->mathsOp(&one, op == LEX_TYPES::LEX_PLUSPLUS ? LEX_TYPES::LEX_PLUS : LEX_TYPES::LEX_MINUS);
+				std::unique_ptr<CScriptVar> res(a->var->mathsOp(&one, op == LEX_TYPES::LEX_PLUSPLUS ? LEX_TYPES::LEX_PLUS : LEX_TYPES::LEX_MINUS));
 				// in-place add/subtract
-				CScriptVarLink* oldValue = new CScriptVarLink(a->var);
-				a->replaceWith(res);
+				std::unique_ptr<CScriptVarLink> oldValue(new CScriptVarLink(a->var));
+				a->replaceWith(res.get());
+				res.release();
 				CLEANRESET(a);
-				a = oldValue;
+				a = oldValue.release();
 			}
 		}
 		else {
 			CScriptVarLink* b = term(execute);
+			ScriptStateGuard rightGuard([&]() { CLEAN(b); });
 			if (execute) {
 				// not in-place, so just replace_flg
-				CScriptVar* res = a->var->mathsOp(b->var, op);
-				CREATE_LINK(a, res);
+				std::unique_ptr<CScriptVar> res(a->var->mathsOp(b->var, op));
+				CREATE_LINK(a, res.get());
+				res.release();
 			}
-			CLEANRESET(b);
 		}
 	}
-	return a;
+	CScriptVarLink* result = a;
+	a = nullptr;
+	return result;
 }
 ////////////////////////////////////////////////////////////////////////////////
 /// <summary>
@@ -2539,6 +2588,7 @@ CScriptVarLink* CTinyJS::expression(bool& execute)
 CScriptVarLink* CTinyJS::shift(bool& execute)
 {
 	CScriptVarLink* a = expression(execute);
+	ScriptStateGuard leftGuard([&]() { CLEAN(a); });
 	if (lex->tk == LEX_TYPES::LEX_LSHIFT || lex->tk == LEX_TYPES::LEX_RSHIFT || lex->tk == LEX_TYPES::LEX_RSHIFTUNSIGNED) {
 		LEX_TYPES op = lex->tk;
 		lex->match(op);
@@ -2551,7 +2601,9 @@ CScriptVarLink* CTinyJS::shift(bool& execute)
 			else if (op == LEX_TYPES::LEX_RSHIFTUNSIGNED) a->var->setInt(((unsigned int)a->var->getInt()) >> shift_bits);
 		}
 	}
-	return a;
+	CScriptVarLink* result = a;
+	a = nullptr;
+	return result;
 }
 ////////////////////////////////////////////////////////////////////////////////
 /// <summary>
@@ -2562,7 +2614,7 @@ CScriptVarLink* CTinyJS::shift(bool& execute)
 CScriptVarLink* CTinyJS::condition(bool& execute)
 {
 	CScriptVarLink* a = shift(execute);
-	CScriptVarLink* b = NULL;
+	ScriptStateGuard leftGuard([&]() { CLEAN(a); });
 	while (lex->tk == LEX_TYPES::LEX_EQUAL || lex->tk == LEX_TYPES::LEX_NEQUAL ||
 		lex->tk == LEX_TYPES::LEX_TYPEEQUAL || lex->tk == LEX_TYPES::LEX_NTYPEEQUAL ||
 		lex->tk == LEX_TYPES::LEX_LEQUAL || lex->tk == LEX_TYPES::LEX_GEQUAL ||
@@ -2570,19 +2622,24 @@ CScriptVarLink* CTinyJS::condition(bool& execute)
 		lex->tk == LEX_TYPES::LEX_R_INSTANCEOF) {
 		LEX_TYPES op = lex->tk;
 		lex->match(lex->tk);
-		b = shift(execute);
+		CScriptVarLink* b = shift(execute);
+		ScriptStateGuard rightGuard([&]() { CLEAN(b); });
 		if (execute) {
 			if (op == LEX_TYPES::LEX_R_INSTANCEOF) {
-				CREATE_LINK(a, new CScriptVar(isInstanceOf(a->var, b->var)));
+				std::unique_ptr<CScriptVar> res(new CScriptVar(isInstanceOf(a->var, b->var)));
+				CREATE_LINK(a, res.get());
+				res.release();
 			}
 			else {
-				CScriptVar* res = a->var->mathsOp(b->var, op);
-				CREATE_LINK(a, res);
+				std::unique_ptr<CScriptVar> res(a->var->mathsOp(b->var, op));
+				CREATE_LINK(a, res.get());
+				res.release();
 			}
 		}
-		CLEANRESET(b);
 	}
-	return a;
+	CScriptVarLink* result = a;
+	a = nullptr;
+	return result;
 }
 ////////////////////////////////////////////////////////////////////////////////
 /// <summary>
@@ -2593,6 +2650,7 @@ CScriptVarLink* CTinyJS::condition(bool& execute)
 CScriptVarLink* CTinyJS::logic(bool& execute)
 {
 	CScriptVarLink* a = condition(execute);
+	ScriptStateGuard leftGuard([&]() { CLEAN(a); });
 	while (lex->tk == LEX_TYPES::LEX_AND ||
 		lex->tk == LEX_TYPES::LEX_OR ||
 		lex->tk == LEX_TYPES::LEX_XOR ||
@@ -2617,19 +2675,24 @@ CScriptVarLink* CTinyJS::logic(bool& execute)
 			boolean = true;
 		}
 		auto b = condition(shortCircuit ? noexecute : execute);
+		ScriptStateGuard rightGuard([&]() { CLEAN(b); });
 		if (execute && !shortCircuit) {
 			if (boolean) {
-				CScriptVar* newa = new CScriptVar(a->var->getBool());
-				CScriptVar* newb = new CScriptVar(b->var->getBool());
-				CREATE_LINK(a, newa);
-				CREATE_LINK(b, newb);
+				std::unique_ptr<CScriptVar> newa(new CScriptVar(a->var->getBool()));
+				std::unique_ptr<CScriptVar> newb(new CScriptVar(b->var->getBool()));
+				CREATE_LINK(a, newa.get());
+				newa.release();
+				CREATE_LINK(b, newb.get());
+				newb.release();
 			}
-			CScriptVar* res = a->var->mathsOp(b->var, op);
-			CREATE_LINK(a, res);
+			std::unique_ptr<CScriptVar> res(a->var->mathsOp(b->var, op));
+			CREATE_LINK(a, res.get());
+			res.release();
 		}
-		CLEANRESET(b);
 	}
-	return a;
+	CScriptVarLink* result = a;
+	a = nullptr;
+	return result;
 }
 ////////////////////////////////////////////////////////////////////////////////
 /// <summary>
@@ -2640,6 +2703,7 @@ CScriptVarLink* CTinyJS::logic(bool& execute)
 CScriptVarLink* CTinyJS::ternary(bool& execute)
 {
 	CScriptVarLink* lhs = logic(execute);
+	ScriptStateGuard leftGuard([&]() { CLEAN(lhs); });
 	if (lex->tk == LEX_TYPES::LEX_QUESTION) {
 		bool noexec = false;
 		lex->match(LEX_TYPES::LEX_QUESTION);
@@ -2663,13 +2727,16 @@ CScriptVarLink* CTinyJS::ternary(bool& execute)
 			}
 		}
 	}
-	return lhs;
+	CScriptVarLink* result = lhs;
+	lhs = nullptr;
+	return result;
 }
 ////////////////////////////////////////////////////////////////////////////////
 //a=1、a+=1、a-=等
 CScriptVarLink* CTinyJS::base(bool& execute)
 {
 	CScriptVarLink* lhs = ternary(execute);
+	ScriptStateGuard leftGuard([&]() { CLEAN(lhs); });
 	if (lex->tk == LEX_TYPES::LEX_EQ ||
 		lex->tk == LEX_TYPES::LEX_PLUSEQUAL || lex->tk == LEX_TYPES::LEX_MINUSEQUAL ||
 		lex->tk == LEX_TYPES::LEX_MULEQUAL || lex->tk == LEX_TYPES::LEX_DIVEQUAL || lex->tk == LEX_TYPES::LEX_MODEQUAL ||
@@ -2690,29 +2757,35 @@ CScriptVarLink* CTinyJS::base(bool& execute)
 		LEX_TYPES op = lex->tk;
 		lex->match(lex->tk);
 		CScriptVarLink* rhs = base(execute);
+		ScriptStateGuard rightGuard([&]() { CLEAN(rhs); });
 		if (execute) {
 			if (op == LEX_TYPES::LEX_EQ) {
 				lhs->replaceWith(rhs);
 			}
 			else if (op == LEX_TYPES::LEX_PLUSEQUAL) {
-				CScriptVar* res = lhs->var->mathsOp(rhs->var, LEX_TYPES::LEX_PLUS);
-				lhs->replaceWith(res);
+				std::unique_ptr<CScriptVar> res(lhs->var->mathsOp(rhs->var, LEX_TYPES::LEX_PLUS));
+				lhs->replaceWith(res.get());
+				res.release();
 			}
 			else if (op == LEX_TYPES::LEX_MINUSEQUAL) {
-				CScriptVar* res = lhs->var->mathsOp(rhs->var, LEX_TYPES::LEX_MINUS);
-				lhs->replaceWith(res);
+				std::unique_ptr<CScriptVar> res(lhs->var->mathsOp(rhs->var, LEX_TYPES::LEX_MINUS));
+				lhs->replaceWith(res.get());
+				res.release();
 			}
 			else if (op == LEX_TYPES::LEX_MULEQUAL) {
-				CScriptVar* res = lhs->var->mathsOp(rhs->var, LEX_TYPES::LEX_MUL);
-				lhs->replaceWith(res);
+				std::unique_ptr<CScriptVar> res(lhs->var->mathsOp(rhs->var, LEX_TYPES::LEX_MUL));
+				lhs->replaceWith(res.get());
+				res.release();
 			}
 			else if (op == LEX_TYPES::LEX_DIVEQUAL) {
-				CScriptVar* res = lhs->var->mathsOp(rhs->var, LEX_TYPES::LEX_DIV);
-				lhs->replaceWith(res);
+				std::unique_ptr<CScriptVar> res(lhs->var->mathsOp(rhs->var, LEX_TYPES::LEX_DIV));
+				lhs->replaceWith(res.get());
+				res.release();
 			}
 			else if (op == LEX_TYPES::LEX_MODEQUAL) {
-				CScriptVar* res = lhs->var->mathsOp(rhs->var, LEX_TYPES::LEX_MOD);
-				lhs->replaceWith(res);
+				std::unique_ptr<CScriptVar> res(lhs->var->mathsOp(rhs->var, LEX_TYPES::LEX_MOD));
+				lhs->replaceWith(res.get());
+				res.release();
 			}
 			else if (op == LEX_TYPES::LEX_LSHIFTEQUAL) {
 				lhs->var->setInt(lhs->var->getInt() << rhs->var->getInt());
@@ -2734,9 +2807,10 @@ CScriptVarLink* CTinyJS::base(bool& execute)
 			}
 			else ASSERT(0);
 		}
-		CLEANRESET(rhs);
 	}
-	return lhs;
+	CScriptVarLink* result = lhs;
+	lhs = nullptr;
+	return result;
 }
 //execute==trueならblock内を実施
 LEX_TYPES CTinyJS::block(bool& execute)
@@ -2974,7 +3048,7 @@ LEX_TYPES  CTinyJS::statement(bool& execute)
 		CScriptVarLink* cond = base(execute);
 		bool loopCond = execute && cond->var->getBool();
 		CLEANRESET(cond);
-		CScriptLex* whileCond = lex->getSubLex(whileCondStart);
+		std::unique_ptr<CScriptLex> whileCond(lex->getSubLex(whileCondStart));
 		lex->match(LEX_TYPES::LEX_R_PARENTHESIS);
 		int whileBodyStart = lex->tokenStart;
 		ret = statement(loopCond ? execute : noexecute);
@@ -2983,19 +3057,20 @@ LEX_TYPES  CTinyJS::statement(bool& execute)
 			errorString.sprintf("Syntax error at %s: %s", lex->getPosition(lex->tokenStart).c_str(), lex->getTokenStr(ret).c_str());
 			throw new CScriptException(errorString.c_str());
 		}
-		CScriptLex* whileBody = lex->getSubLex(whileBodyStart);
+		std::unique_ptr<CScriptLex> whileBody(lex->getSubLex(whileBodyStart));
 		CScriptLex* oldLex = lex;
+		ScriptStateGuard lexerGuard([&]() { lex = oldLex; });
 		//int loopCount = TINYJS_LOOP_MAX_ITERATIONS;
 		//while (loopCond && loopCount-- > 0) {
 		while (loopCond) {
 			whileCond->reset();
-			lex = whileCond;
+			lex = whileCond.get();
 			cond = base(execute);
 			loopCond = execute && cond->var->getBool();
 			CLEANRESET(cond);
 			if (loopCond) {
 				whileBody->reset();
-				lex = whileBody;
+				lex = whileBody.get();
 				ret = statement(execute);
 				if (ret == LEX_TYPES::LEX_R_BREAK) {
 					break;
@@ -3005,11 +3080,6 @@ LEX_TYPES  CTinyJS::statement(bool& execute)
 				}
 			}
 		}
-		lex = oldLex;
-		delete whileCond;
-		delete whileBody;
-		whileCond = nullptr;
-		whileBody = nullptr;
 	}
 	else if (lex->tk == LEX_TYPES::LEX_R_DO) {
 		// do { ... } while (cond);
@@ -3022,7 +3092,7 @@ LEX_TYPES  CTinyJS::statement(bool& execute)
 			errorString.sprintf("Syntax error at %s: %s", lex->getPosition(lex->tokenStart).c_str(), lex->getTokenStr(ret).c_str());
 			throw new CScriptException(errorString.c_str());
 		}
-		CScriptLex* doBody = lex->getSubLex(doBodyStart);
+		std::unique_ptr<CScriptLex> doBody(lex->getSubLex(doBodyStart));
 
 		lex->match(LEX_TYPES::LEX_R_WHILE);
 		lex->match(LEX_TYPES::LEX_L_PARENTHESIS);
@@ -3031,29 +3101,25 @@ LEX_TYPES  CTinyJS::statement(bool& execute)
 		CScriptVarLink* cond = base(condExecute ? execute : noexecute);
 		bool loopCond = condExecute && cond->var->getBool();
 		CLEANRESET(cond);
-		CScriptLex* doCond = lex->getSubLex(doCondStart);
+		std::unique_ptr<CScriptLex> doCond(lex->getSubLex(doCondStart));
 		lex->match(LEX_TYPES::LEX_R_PARENTHESIS);
 		lex->match(LEX_TYPES::LEX_SEMICOLON);
 
 		CScriptLex* oldLex = lex;
+		ScriptStateGuard lexerGuard([&]() { lex = oldLex; });
 		while (execute && loopCond) {
 			doBody->reset();
-			lex = doBody;
+			lex = doBody.get();
 			ret = statement(execute);
 			if (ret == LEX_TYPES::LEX_R_BREAK) {
 				break;
 			}
 			doCond->reset();
-			lex = doCond;
+			lex = doCond.get();
 			cond = base(execute);
 			loopCond = cond->var->getBool();
 			CLEANRESET(cond);
 		}
-		lex = oldLex;
-		delete doBody;
-		delete doCond;
-		doBody = nullptr;
-		doCond = nullptr;
 	}
 	else if (lex->tk == LEX_TYPES::LEX_R_FOR) {
 		// for(statement condition; iterator)

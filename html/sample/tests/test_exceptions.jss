@@ -133,6 +133,60 @@ function catchLoopFailures() {
 }
 check("Loop exceptions restore execution", catchLoopFailures());
 
+function failDuringCreation() { throw "creation"; }
+function ThrowingConstructor() { throw "constructor"; }
+function catchOperandFailures() {
+    var caught = 0;
+    try { var a = 2 + failDuringCreation(); }
+    catch (e) { if (e == "creation") caught++; }
+    try { var b = 2 * failDuringCreation(); }
+    catch (e) { if (e == "creation") caught++; }
+    return caught == 2 && 2 + 3 * 4 == 14;
+}
+check("Arithmetic exceptions preserve subsequent evaluation", catchOperandFailures());
+
+function catchAdditionalOperandFailures() {
+    var caught = 0;
+    try { var a = 1 << failDuringCreation(); }
+    catch (e) { if (e == "creation") caught++; }
+    try { var b = 1 < failDuringCreation(); }
+    catch (e) { if (e == "creation") caught++; }
+    try { var c = 1 & failDuringCreation(); }
+    catch (e) { if (e == "creation") caught++; }
+    try { missingFunction(); }
+    catch (e) { caught++; }
+    const fixed = 1;
+    try { fixed = 2; } catch (e) { caught++; }
+    try { fixed += 2; } catch (e) { caught++; }
+    try { var d = ++fixed; } catch (e) { caught++; }
+    return caught == 7 && fixed == 1;
+}
+check("Other operator exceptions preserve execution", catchAdditionalOperandFailures());
+
+function catchCreationFailures() {
+    var caught = 0;
+    try { var obj = {value: failDuringCreation()}; }
+    catch (e) { if (e == "creation") caught++; }
+    try { var arr = [failDuringCreation()]; }
+    catch (e) { if (e == "creation") caught++; }
+    try { var instance = new ThrowingConstructor(); }
+    catch (e) { if (e == "constructor") caught++; }
+    var obj = {value: 7};
+    var arr = [8];
+    return caught == 3 && obj.value == 7 && arr[0] == 8;
+}
+check("Creation exceptions preserve subsequent values", catchCreationFailures());
+
+function catchFirstLoopFailures() {
+    var caught = 0;
+    try { while (true) { throw "while"; } }
+    catch (e) { if (e == "while") caught++; }
+    try { do {} while (failDuringCreation()); }
+    catch (e) { if (e == "creation") caught++; }
+    return caught == 2;
+}
+check("First loop iteration and condition exceptions", catchFirstLoopFailures());
+
 function add(a, b) { return a + b; }
 check("Functions still work after exceptions", add(3, 4) == 7 && catchNative());
 print("<section class='summary'><h2>テスト結果</h2><p>合計: " + total + "　成功: <span class='status-pass'>" + (total - failures) + "</span>　失敗: <span class='status-fail'>" + failures + "</span></p>");
