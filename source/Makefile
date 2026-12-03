@@ -6,7 +6,7 @@ CROSS ?=
 CXX := $(CROSS)g++
 RM ?= rm -f
 
-TARGET := ../lutino
+TARGET := ../build/make/lutino
 INSTALL_DIR ?= /var/www/html9
 
 CPPFLAGS += -DBR_AES_X86NI=0 \
@@ -52,6 +52,7 @@ DEPENDENCIES := $(OBJECTS:.o=.d)
 all: $(TARGET)
 
 $(TARGET): $(OBJECTS)
+	mkdir -p $(@D)
 	$(CXX) $(LDFLAGS) -o $@ $^ $(LDLIBS)
 
 %.o: %.cpp

@@ -206,15 +206,11 @@ void GLOBAL_PARAM_T::config_file_read(void)
 			line_buffer_sanitize(line_buf);
 
 			// ' 'で、前後に分ける
-			sentence_split(line_buf, ' ', key, value);
-#ifdef __linux__
-			printf("key='%s', value='%s'\n", key, value);
-#endif
-			// ---------------------
-			// 値の読みとり実行。
-			// ---------------------
-			if ((strlen(key) > 0) && (strlen(value) > 0))
+			if (sentence_split(line_buf, ' ', key, value) == 0 && *key && *value)
 			{
+#ifdef __linux__
+				printf("key='%s', value='%s'\n", key, value);
+#endif
 
 				// flag_auto_detect
 				//if (strcasecmp("flag_auto_detect", key) == 0) {

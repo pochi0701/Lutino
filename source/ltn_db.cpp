@@ -42,13 +42,10 @@ using namespace std;
 /// </summary>
 /// <param name="msg">保存するエラーメッセージの文字列。空文字列の場合は直前に保存されたエラーメッセージを取得します。</param>
 /// <returns>msgが空でない場合はNULLを返します。msgが空文字列の場合は、直前に保存されたエラーメッセージへのポインタを返します。</returns>
-char* err(const char* msg)
+static char* err(const char* msg)
 {
 	static char current[1024] = {};
 	static char backup[1024] = {};
-#if 0
-	puts(msg);
-#else
 	if (*msg) {
 		debug_log_output(msg);
 		strcpy(current, msg);
@@ -60,13 +57,13 @@ char* err(const char* msg)
 		*current = 0;
 		return backup;
 	}
-#endif
 }
 
 /// <summary>
 /// DB用コマンド
 /// </summary>
-const char* ccmd[] = { "select","create",   "insert",  "update","delete",
+const char* ccmd[] = {
+	               "select","create",   "insert",  "update","delete",
 				   "drop",  "from",     "into",    "where", "show",
 				   "order", "by",       "set",     "limit", "tables",
 				   "table", "databases","database","values","quit",
@@ -2739,111 +2736,3 @@ DBCatalog::~DBCatalog(void)
 	}
 	SaveToFile();
 }
-#if 0
-/// <summary>
-/// エントリーポイントとして、lutino msql データベースシステムの対話型コマンドラインインターフェースを初期化し、ユーザーからのコマンドを受け付けて処理します。
-/// </summary>
-/// <param name="argc">コマンドライン引数の数。</param>
-/// <param name="argv">コマンドライン引数の配列。</param>
-/// <returns>プログラムの終了コード（通常は 0）。</returns>
-int main(int argc, char* argv[])
-{
-	IGNORE_PARAMETER(argc);
-	IGNORE_PARAMETER(argv);
-#ifdef __linux__
-	wString tmp(Application);
-	curdir = tmp.trim();
-#else
-
-	// arg0 相当のファイル名取得
-	int ret2 = ::GetModuleFileNameA(NULL, Application, sizeof(Application));
-	if (ret2 == 0)
-	{
-		perror("Module Name Not Found.");
-	}
-
-	//char Application[256];
-	wString apName = wString::linux_file_name(Application);
-	curdir = wString::extract_file_dir(apName).trim();
-#endif
-	//curdir.trim();
-	current_dir = curdir;
-#if 1
-	unsigned char cmd[1024];
-	unsigned char cmd2[1024];
-	unsigned char token[1024];
-	//wString::wStringInit();
-	CMDS ret;
-	//必要ならDBCreateでDB作成
-	//通常はDBConnectでDBに接続
-	//終了時または適宜textに書き込んで終了
-	debug_log_initialize("debug.log");
-	printf("Welcome to lutino msql. type help to show help. quit to terminate system.\n");
-	catalog = new DBCatalog();
-	Database* db;
-	if (catalog->dblist.size() == 0) {
-		db = catalog->DBCreate((char*)"_SYSTEM");
-	}
-	else {
-		db = catalog->DBConnect((char*)"_SYSTEM");
-	}
-
-	for (;;) {
-		gets((char*)cmd);
-		//fgets(cmd,1024,rs);
-		//while( cmd[strlen(cmd)-1]< ' ' ){
-		//    cmd[strlen(cmd)-1] = 0;
-		//}
-		//puts( cmd );
-		strcpy((char*)cmd2, (char*)cmd);
-		ret = getToken(cmd, token);
-		if (ret == TXQUIT) break;
-		else if (ret == TXUSE) {
-			if (chkToken(cmd, token, ret, TXARG)) {
-				err("SYNTAX ERROR");
-				continue;
-			}
-			Database* db1 = catalog->DBConnect((char*)token);
-			if (db1) {
-				catalog->DBClose(db);
-				db = db1;
-				printf("OK\n");
-			}
-			else {
-				printf("ERROR\n");
-			}
-		}
-		else {
-			wString retStr;
-			int ret = db->SQL((char*)cmd2, retStr);
-			switch (ret) {
-			case -1:
-				printf("ERROR\n");
-				break;
-			case 0:
-				printf("OK\n");
-				break;
-			case 1:
-				printf("%s", retStr.c_str());
-				printf("OK\n");
-				break;
-			}
-			continue;
-		}
-
-	}
-#else
-	//    wString::wStringInit();
-	debug_log_initialize("debug.log");
-	char* ret = Connect((unsigned char*)"test");
-	if (ret) {
-		wString Database = ret;
-		wString res = (char*)SQL(Database, (unsigned char*)"select * from address limit 0,10;");
-		printf("%s\n", res.c_str());
-		DisConnect(Database);
-	}
-	int ch = getchar();
-#endif
-	return 0;
-}
-#endif

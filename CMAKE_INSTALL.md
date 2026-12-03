@@ -32,6 +32,9 @@ make
 sudo make install
 ```
 
+The Makefile builds the executable at `build/make/lutino` in the repository
+root, separate from CMake's build output.
+
 Change the destination with `INSTALL_DIR`:
 
 ```sh

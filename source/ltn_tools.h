@@ -46,7 +46,6 @@ extern void     make_datetime_string(char* sentence);
 extern void     filename_to_extension(char* filename, char* extension_buf, unsigned int extension_buf_size);
 //extern wString  insertStr(int pos, const wString& fill);
 extern int      nkf(const char* in, char* out, size_t len, const char* options);
-//extern int      HTTPDownload(char* src, char* dst, off_t offset);
 // path から ./ と ../ を取り除く。dir に結果が格納される。
 extern char*    path_sanitize(char* dir, size_t dir_size);
 // DebugLog 出力
@@ -62,10 +61,8 @@ extern int      transport_send(SOCKET socket, const char* buffer, unsigned int l
 extern int      transport_recv(SOCKET socket, char* buffer, unsigned int length, int mode);
 extern bool     transport_peer_closed(SOCKET socket);
 extern int      transport_close(SOCKET& socket);
-extern wString  GetAuthorization(const wString& AuthorizedString);
 
 #ifdef __linux__
-extern int      getTargetFile(const char* LinkFile, char* TargetFile);
 extern void     Sleep(unsigned int milliseconds);
 
 #endif

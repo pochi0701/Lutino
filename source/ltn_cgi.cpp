@@ -40,7 +40,7 @@ bool split(const char* cut_char, wString& split1, wString& split2);
 //////////////////////////////////////////////////////////////////////////
 int HTTP_RECV_INFO::http_cgi_response(SOCKET accept_socket)
 {
-	char* query_string;
+	wString query_string;
 	wString script_filename;
 	char* script_exec_name;
 	char ext[4];
@@ -53,22 +53,12 @@ int HTTP_RECV_INFO::http_cgi_response(SOCKET accept_socket)
 			debug_log_output("getcwd() failed. err = %s", strerror(errno));
 			return -1;
 		}
-		script_filename = send_filename;
-		//2004/07/13 Update end
-		script_filename.path_sanitize();
 	}
-	else {
-		script_filename = send_filename;
-		script_filename.path_sanitize();
-	}
-	wString w_query_string;
+	script_filename = send_filename;
+	script_filename.path_sanitize();
 	int qpos = request_uri.find('?');
-	if (qpos == wString::npos) {
-		query_string = const_cast<char*>("");
-	}
-	else {
-		w_query_string = request_uri.substr(qpos + 1);
-		query_string = w_query_string.c_str();
+	if (qpos != wString::npos) {
+		query_string = request_uri.substr(qpos + 1);
 		request_uri = request_uri.substr(0, qpos);
 	}
 	int spos = request_uri.rfind('/');
@@ -85,16 +75,10 @@ int HTTP_RECV_INFO::http_cgi_response(SOCKET accept_socket)
 	//拡張子の取得
 	filename_to_extension(script_exec_name, ext, 4);
 	if (strcasecmp(ext, "jss") == 0) {
-		//スレッドIDについて出力先を保存
-		jss(accept_socket, script_filename, query_string);
-		transport_close(accept_socket);
-		return 0;
+		jss(accept_socket, script_filename, query_string.c_str());
 	}
-	else {
-		//ヘッダくらいは返したほうが良いが
-		transport_close(accept_socket);
-		return 0;
-	}
+	transport_close(accept_socket);
+	return 0;
 }
 
 /// <summary>
@@ -164,8 +148,6 @@ void HTTP_RECV_INFO::jss(SOCKET accept_socket, wString& script_filename, char* q
 
 	try
 	{
-		char server_port[100] = {};
-		char remote_port[100] = {};
 		script1.clear();
 		//環境変数をJSに展開
 		//TODO:まとめて一回で評価する方がよさげ
@@ -183,16 +165,14 @@ void HTTP_RECV_INFO::jss(SOCKET accept_socket, wString& script_filename, char* q
 		socklen = sizeof(saddr);
 		getsockname(accept_socket, reinterpret_cast<struct sockaddr*>(&saddr), &socklen);
 		script1.cat_sprintf("var _SERVER.SERVER_ADDR=\"%s\";", wString::escape(inet_ntoa(saddr.sin_addr)).c_str());
-		snprintf(server_port, sizeof(server_port), "%u", ntohs(saddr.sin_port));
-		script1.cat_sprintf("var _SERVER.SERVER_PORT=\"%s\";", wString::escape(server_port).c_str());
+		script1.cat_sprintf("var _SERVER.SERVER_PORT=\"%lu\";", static_cast<unsigned long>(ntohs(saddr.sin_port)));
 		script1.cat_sprintf("var _SERVER.DOCUMENT_ROOT=\"%s\";", wString::escape(global_param.document_root).c_str());
 		//REMOTE ADDR
 		socklen = sizeof(saddr);
 		getpeername(accept_socket, reinterpret_cast<struct sockaddr*>(&saddr), &socklen);
 		script1.cat_sprintf("var _SERVER.REMOTE_ADDR=\"%s\";", wString::escape(inet_ntoa(saddr.sin_addr)).c_str());
 		//REMOTE PORT
-		snprintf(remote_port, sizeof(remote_port), "%u", ntohs(saddr.sin_port));
-		script1.cat_sprintf("var _SERVER.REMOTE_PORT=\"%s\";", wString::escape(remote_port).c_str());
+		script1.cat_sprintf("var _SERVER.REMOTE_PORT=\"%lu\";", static_cast<unsigned long>(ntohs(saddr.sin_port)));
 		script1.cat_sprintf("var _SERVER.SCRIPT_FILENAME=\"%s\";", wString::escape(script_filename).c_str());
 		script1.cat_sprintf("var _SERVER.GATEWAY_INTERFACE=\"%s\";", "CGI/1.1");
 		script1.cat_sprintf("var _SERVER.SERVER_PROTOCOL=\"%s\";", "HTTP/1.0");
@@ -218,7 +198,7 @@ void HTTP_RECV_INFO::jss(SOCKET accept_socket, wString& script_filename, char* q
 		while (script3.length()) {
 			split("&", script1, script3);
 			split("=", script2, script1);
-			script4 += "var _GET." + script2 + const_cast<char*>("=\"") + wString::escape(script1.uri_decode()) + const_cast<char*>("\";");
+			script4 += "var _GET." + script2 + "=\"" + wString::escape(script1.uri_decode()) + "\";";
 		}
 		if (script4.length()) {
 			javaScriptThread.execute(script4);
@@ -232,10 +212,10 @@ void HTTP_RECV_INFO::jss(SOCKET accept_socket, wString& script_filename, char* q
 			split(";", script1, script3);
 			script1 = script1.ltrim();
 			split("=", script2, script1);
-			script4 += const_cast<char*>("_COOKIE[\"") + wString::escape(script2) + const_cast<char*>("\"]=\"") + wString::escape(script1.uri_decode()) + const_cast<char*>("\";");
+			script4 += "_COOKIE[\"" + wString::escape(script2) + "\"]=\"" + wString::escape(script1.uri_decode()) + "\";";
 			//SESSIONIDの設定
 			if (script2 == "sid") {
-				script4 += const_cast<char*>("var JSSESSID=\"") + wString::escape(script1.uri_decode()) + const_cast<char*>("\";");
+				script4 += "var JSSESSID=\"" + wString::escape(script1.uri_decode()) + "\";";
 			}
 		}
 		if (script4.length()) {
@@ -327,14 +307,14 @@ void HTTP_RECV_INFO::jss(SOCKET accept_socket, wString& script_filename, char* q
 					content.set_binary(mp[i]->content, mp[i]->length);
 					if (strlen(mp[i]->fileName) == 0)
 					{
-						script4 += const_cast<char*>("var _POST.") + wString(mp[i]->name) + const_cast<char*>("=\"") + wString::escape(content.trim().uri_decode()) + const_cast<char*>("\";");
+						script4 += "var _POST." + wString(mp[i]->name) + "=\"" + wString::escape(content.trim().uri_decode()) + "\";";
 					}
 					else {
 						char tmp_buffer[8];
-						script4 += const_cast<char*>("var _POST.") + wString(mp[i]->name) + const_cast<char*>(".filebody=\"") + wString(content.base64()) + const_cast<char*>("\";");
-						script4 += const_cast<char*>("var _POST.") + wString(mp[i]->name) + const_cast<char*>(".filename=\"") + wString::escape(mp[i]->fileName) + const_cast<char*>("\";");
+						script4 += "var _POST." + wString(mp[i]->name) + ".filebody=\"" + content.base64() + "\";";
+						script4 += "var _POST." + wString(mp[i]->name) + ".filename=\"" + wString::escape(mp[i]->fileName) + "\";";
 						sprintf(tmp_buffer, "%d", mp[i]->length);
-						script4 += const_cast<char*>("var _POST.") + wString(mp[i]->name) + const_cast<char*>(".length=") + wString(tmp_buffer) + const_cast<char*>(";");
+						script4 += "var _POST." + wString(mp[i]->name) + ".length=" + wString(tmp_buffer) + ";";
 					}
 				}
 				if (script4.length()) {
@@ -347,7 +327,7 @@ void HTTP_RECV_INFO::jss(SOCKET accept_socket, wString& script_filename, char* q
 				while (script3.length()) {
 					split("&", script1, script3);
 					split("=", script2, script1);
-					script4 += const_cast<char*>("var _POST.") + script2 + const_cast<char*>("=\"") + wString::escape(script1.uri_decode()) + const_cast<char*>("\";");
+					script4 += "var _POST." + script2 + "=\"" + wString::escape(script1.uri_decode()) + "\";";
 				}
 				if (script4.length()) {
 					javaScriptThread.execute(script4);

@@ -1,6 +1,6 @@
 ## ===========================================================================
-## cbl.conf
-## cybele -- config file.
+## ltn.conf
+## lutino -- config file.
 ## ===========================================================================
 
 
@@ -127,7 +127,7 @@ flag_daemon             true
 
 
 ## 実行user/group 設定
-##  cybeleが動作するUserIDを指定できる。root起動した時のみ有効。
+##  lutinoが動作するUserIDを指定できる。root起動した時のみ有効。
 ##  Default: なにもしない
 #exec_user              apache
 #exec_group             apache
@@ -140,16 +140,16 @@ flag_debug_log_output  true
 
 
 ## DebugLog 出力ファイル名
-##  default: /tmp/cbl_debug.log
+##  default: /tmp/ltn_debug.log
 ##
 #debug_log_filename     /dev/tty
-debug_log_filename     /tmp/cbl_debug.log
+debug_log_filename     /tmp/ltn_debug.log
 
 ## ============================
 ## = その他、改造版用
 ## ============================
 
-## cybele は 知らないオプションを無視するので、改造版とオリジナル版のcybeleを
+## lutino は 知らないオプションを無視するので、改造版とオリジナル版のlutinoを
 ## 使い分けるときも、この設定ファイルはそのまま使えます
 
 
@@ -173,5 +173,5 @@ flag_execute_cgi	true
 
 
 ## ===========================================================================
-## = cybele -- end of config file.
+## = lutino -- end of config file.
 ## ===========================================================================

@@ -129,52 +129,6 @@ void server_http_process (SOCKET accept_socket, char* access_host, char* client_
 		transport_close (accept_socket);
 		return;
 	}
-	// ==========================
-	// = User-Agent チェック
-	// ==========================
-#if 0
-	if (strlen (allow_user_agent[0].user_agent) == 0) { // User-Agnet指示が無し。
-		debug_log_output ("user_agent: allow_user_agent No List. All Allow.");
-		flag_allow_user_agent_check = 1; // OK
-	}
-	else {
-		// User-Agent チェック実行
-		//TODO iはかきつぶしちゃいけないよ。
-		for (int i = 0; i < ALLOW_USER_AGENT_LIST_MAX; i++) {
-			if (strlen (allow_user_agent[i].user_agent) == 0) {
-				break;
-			}
-			// 一致チェック
-			debug_log_output ("user_agent: Check[%d] '%s' in '%s'", i, allow_user_agent[i].user_agent, http_recv_info.user_agent.c_str());
-			if (strstr (http_recv_info.user_agent.c_str(), allow_user_agent[i].user_agent) != NULL) {
-				debug_log_output ("user_agent: '%s' OK.", allow_user_agent[i].user_agent);
-				flag_allow_user_agent_check = 1; // 一致。OK
-				break;
-			}
-		}
-	}
-	// User-Agentチェック NGならば、ソケットクローズ。終了。
-	if (flag_allow_user_agent_check == 0) {
-		debug_log_output ("allow_user_agent check. Deny. Socket close.");
-		// ソケットクローズ
-		//close(accept_socket);
-		// 2004/07/21 Delete end
-		// 2004/07/20 Update start
-		//		return;
-		// User-Agent NGでも最近アクセスできたIPと同一ならOK
-		// PCからの動画再生の場合、User-Agentがプレイヤー名（Windows-Media-Playerなど）に
-		// なってしまうので、最近アクセスできたIPを保持しておき、そのIPならばUser-Agentが
-		// ltn.confに記述されていないものでもアクセスを認める
-		if ((strlen (access_host) == 0) ||
-			(strstr (http_recv_info.recv_host.c_str(), access_host) == NULL)) {
-			debug_log_output ("%s(%d) accept_socet\n", __FILE__, __LINE__);
-			sClose (accept_socket);
-			return;
-		}
-		// 2004/07/20 Update end
-	}
-#endif
-
 	if (!http_recv_info.recv_uri.path_sanitize ()) {
 		// BAD REQUEST!
 		http_recv_info.http_not_found_response (accept_socket);
@@ -812,60 +766,6 @@ FILETYPES HTTP_RECV_INFO::http_file_check (void)
 		}
 	}
 }
-#if 0
-// **************************************************************************
-// accept_socketから、１行(CRLFか、LF単独が現れるまで)受信
-// CRLFは削除する。
-// 受信したサイズをreturnする。
-// CRLFだけの行は0を返す
-// EOFは-1を返す
-// **************************************************************************
-int line_receive (int accept_socket, char* line_buf_p, int line_max)
-{
-	char 	byte_buf;
-	int 	line_len = 0;
-	int		recv_len;
-	int		received = 0;
-	// １行受信実行
-	while (1) {
-		recv_len = recv (accept_socket, &byte_buf, 1, 0);
-		if (recv_len == 0) {
-			if (received) {
-				return line_len;
-			}
-			else {
-				return -1;
-			}
-		}
-		if (recv_len < 0) { // 受信失敗チェック
-#ifdef __linux__
-			debug_log_output ("header read error cnt = %d error=%s\n", recv_len, strerror (errno));
-#else
-			debug_log_output ("header read error cnt = %d socket=%d error=%d\n", recv_len, accept_socket, WSAGetLastError ());
-#endif
-			return (-1);
-		}
-		received = 1;
-		// CR/LFチェック
-		if (byte_buf == '\r') {
-			continue;
-		}
-		else if (byte_buf == '\n') {
-			*line_buf_p = 0;
-			break;
-		}
-		// バッファにセット
-		*line_buf_p++ = byte_buf;
-		// 受信バッファサイズチェック
-		if (++line_len >= line_max) {
-			// バッファオーバーフロー検知
-			debug_log_output ("line_buf over flow.");
-			return (-1);
-		}
-	}
-	return line_len;
-}
-#endif
 /// <summary>
 /// 301(redirect)コードを送出
 /// </summary>
