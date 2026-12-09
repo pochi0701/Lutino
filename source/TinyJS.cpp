@@ -2375,11 +2375,15 @@ CScriptVarLink* CTinyJS::factor(bool& execute)
 		lex->match(LEX_TYPES::LEX_L_BRAKET);
 		int idx = 0;
 		while (lex->tk != LEX_TYPES::LEX_R_BRAKET) {
+			if (lex->tk == LEX_TYPES::LEX_EOF)
+				lex->match(LEX_TYPES::LEX_R_BRAKET);
 			if (execute) {
 				char idx_str[16] = {}; // big enough for 2^32
 				snprintf(idx_str, sizeof(idx_str), "%d", idx);
 
 				CScriptVarLink* a = base(execute);
+				if (!a)
+					throw new CScriptException("Invalid array element");
 				contents->addChild(idx_str, a->var);
 				CLEANRESET(a);
 			}

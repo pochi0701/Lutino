@@ -177,6 +177,25 @@ function catchCreationFailures() {
 }
 check("Creation exceptions preserve subsequent values", catchCreationFailures());
 
+function catchInvalidArray(source) {
+    try {
+        eval(source);
+    } catch (e) {
+        return true;
+    }
+    return false;
+}
+check("Invalid array literals raise exceptions",
+    catchInvalidArray("[") && catchInvalidArray("[1") &&
+    catchInvalidArray("[1,") && catchInvalidArray("[,]") &&
+    catchInvalidArray("[[") && catchInvalidArray("0 && ["));
+var emptyArray = eval("[]");
+var valuesArray = eval("[1, 2]");
+var trailingArray = eval("[3,]");
+check("Array literals work after errors",
+    emptyArray.length == 0 && valuesArray[0] == 1 &&
+    valuesArray[1] == 2 && trailingArray[0] == 3 && trailingArray.length == 1);
+
 function catchFirstLoopFailures() {
     var caught = 0;
     try { while (true) { throw "while"; } }
