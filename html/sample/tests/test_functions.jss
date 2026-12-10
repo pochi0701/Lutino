@@ -32,6 +32,8 @@ t("charToInt", charToInt("A") == 65);
 t("Integer.parseInt", Integer.parseInt("123") == 123);
 t("Integer.valueOf", Integer.valueOf("A") == 65);
 t("encodeURI", encodeURI("a b") == "a%20b");
+t("encodeURI Japanese path", encodeURI("/thirdparty/image/糸満ONP13_A2_25091205003.jpg") == "/thirdparty/image/%E7%B3%B8%E6%BA%80ONP13_A2_25091205003.jpg");
+t("encodeURI Japanese second filename", encodeURI("/thirdparty/image/饒波上26021722002.jpg") == "/thirdparty/image/%E9%A5%92%E6%B3%A2%E4%B8%8A26021722002.jpg");
 t("btoa/atob", atob(btoa("hello")) == "hello");
 t("btoa known values", btoa("f") == "Zg==" && btoa("fo") == "Zm8=" && btoa("foo") == "Zm9v");
 t("atob padding", atob("Zg==") == "f" && atob("Zm8=") == "fo" && atob("Zm9v") == "foo");

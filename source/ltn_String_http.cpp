@@ -136,6 +136,72 @@ public:
 bool is_http_header_name(const wString& name);
 wString trim_http_whitespace(const wString& value);
 
+bool is_hex_digit(char ch)
+{
+	return (ch >= '0' && ch <= '9')
+		|| (ch >= 'A' && ch <= 'F')
+		|| (ch >= 'a' && ch <= 'f');
+}
+
+bool is_safe_request_target_char(unsigned char ch)
+{
+	if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')
+		|| (ch >= '0' && ch <= '9')) {
+		return true;
+	}
+	switch (ch) {
+	case '-':
+	case '.':
+	case '_':
+	case '~':
+	case '/':
+	case ':':
+	case '?':
+	case '@':
+	case '!':
+	case '$':
+	case '&':
+	case '\'':
+	case '(':
+	case ')':
+	case '*':
+	case '+':
+	case ',':
+	case ';':
+	case '=':
+	case '[':
+	case ']':
+		return true;
+	default:
+		return false;
+	}
+}
+
+wString encode_http_request_target(const wString& target)
+{
+	wString encoded;
+	for (unsigned int i = 0; i < target.length(); ++i) {
+		unsigned char ch = static_cast<unsigned char>(target[i]);
+		if (ch == '%' && i + 2 < target.length()
+			&& is_hex_digit(target[i + 1]) && is_hex_digit(target[i + 2])) {
+			encoded += target[i];
+			encoded += target[i + 1];
+			encoded += target[i + 2];
+			i += 2;
+		}
+		else if (is_safe_request_target_char(ch)) {
+			encoded += static_cast<char>(ch);
+		}
+		else {
+			char hex[4];
+			std::snprintf(hex, sizeof(hex), "%02X", ch);
+			encoded += '%';
+			encoded += hex;
+		}
+	}
+	return encoded;
+}
+
 bool read_http_response(SOCKET socket, wString& response, bool head_request = false, bool framed_response = false)
 {
 	char buffer[4096];
@@ -436,6 +502,7 @@ HttpRestResponse wString::http_rest(const wString& methods, const wString& url, 
 	if (!parse_http_url(url, target_info)) {
 		throw HttpRequestException("Invalid HTTP URL");
 	}
+	target_info.target = encode_http_request_target(target_info.target);
 	auto server_socket = open_http_socket(target_info);
 	if (SERROR(server_socket)) {
 		throw HttpRequestException("Unable to connect to HTTP server");
