@@ -167,6 +167,13 @@ void scCharToInt(CScriptVar* c, void* userdata)
 	c->getReturnVar()->setInt(val);
 }
 
+void scUtf8Length(CScriptVar* c, void* userdata)
+{
+	IGNORE_PARAMETER(userdata);
+	wString str = c->getParameter("str")->getString();
+	c->getReturnVar()->setInt(str.strlen_utf8());
+}
+
 void scStringIndexOf(CScriptVar* c, void* userdata)
 {
 	IGNORE_PARAMETER(userdata);
@@ -286,7 +293,7 @@ void scStringCharCodeAt(CScriptVar* c, void* userdata)
 	wString str = c->getParameter("this")->getString();
 	int p = c->getParameter("pos")->getInt();
 	if (p >= 0 && p < (int)str.length())
-		c->getReturnVar()->setInt(str.at(p));
+		c->getReturnVar()->setInt(static_cast<unsigned char>(str.at(p)));
 	else
 		c->getReturnVar()->setInt(0);
 }
@@ -1367,6 +1374,7 @@ void registerFunctions(CTinyJS* tinyJS)
 	tinyJS->addNative("function Object.clone()", scObjectClone, 0);
 	tinyJS->addNative("function Object.keys(obj)", scKeys, 0);
 	tinyJS->addNative("function charToInt(ch)", scCharToInt, 0); //  convert a character to an int - get its value
+	tinyJS->addNative("function utf8Length(str)", scUtf8Length, 0); // count UTF-8 characters
 	tinyJS->addNative("function command(path)", scCommand, 0);
 	tinyJS->addNative("function header(str)", scHeader, tinyJS);
 	tinyJS->addNative("function session_start()", scSessionStart, tinyJS);

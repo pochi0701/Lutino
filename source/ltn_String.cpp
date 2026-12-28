@@ -2161,7 +2161,7 @@ wString wString::escape(const wString& str)
 /// </summary>
 /// <param name="str">utf-8文字列</param>
 /// <returns>文字数</returns>
-int wString::strlen_utf8(char* str)
+int wString::strlen_utf8(char* str) const
 {
 	const static int hb[32] = {
 		//0 1 2 3 4 5 6 7 8 9 A B C D E F
@@ -2177,6 +2177,11 @@ int wString::strlen_utf8(char* str)
 		cnt++;
 	}
 	return cnt;
+}
+
+int wString::strlen_utf8(void) const
+{
+	return strlen_utf8(c_str());
 }
 
 /// <summary>

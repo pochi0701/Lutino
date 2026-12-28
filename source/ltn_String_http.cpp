@@ -640,7 +640,7 @@ bool wString::check_url (const wString& url)
 	else {
 		auto ptr = url.Pos("/");
 		target_info.host = url.substr(0, ptr);
-		target_info.target = url.substr(ptr, url.length() - ptr);
+		target_info.target = url.substr(ptr);
 		target_info.port = HTTP_SERVER_PORT;
 		if (target_info.target.length() == 0) {
 			target_info.target = "/";

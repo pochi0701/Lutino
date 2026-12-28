@@ -111,6 +111,7 @@ exec(jsCode)                        文字列を TinyJS コードとして実行
 eval(jsCode)                        文字列を評価し、結果を返します。
 trace()                             ルートオブジェクトをトレース出力します。
 charToInt(ch)                       先頭 1 バイトの値を返します（空文字は 0）。
+utf8Length(str)                     UTF-8 文字列の文字数を返します（バイト数ではありません）。
 isNaN(v) / isFinite(v)              1 または 0 を返します。
 encodeURI(uri)                      URI エンコードします。
 atob(str) / btoa(str)               Base64 デコード / エンコードします。
@@ -178,7 +179,7 @@ str.substr(lo, length)              lo から length 文字。範囲外は空文
 str.startsWith(prefix)               前方一致なら 1。
 str.endsWith(suffix)                 後方一致なら 1。
 str.charAt(pos)                      1 バイト文字。範囲外は ""。
-str.charCodeAt(pos)                  バイト値。範囲外は 0。
+str.charCodeAt(pos)                  0～255 のバイト値。範囲外は 0。
 str.fromCharCode(code)              code を 1 バイト文字列にします。
 str.split(separator)                配列を返します。末尾の空要素は返しません。
 str.replace(before, after)          最初の 1 件だけ置換します。

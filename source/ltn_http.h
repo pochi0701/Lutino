@@ -61,7 +61,6 @@ public:
     wString request_uri;             // 受信した生のURI
     wString boundary;                // multipart/form-dataの時のboundary
     wString referer;                 // Referer
-    wString secFetchDest;            // Sec-Fetch-Dest
     QUERY_METHOD    method;		     // GETなら1HEADなら2POSTなら3
 
 	HTTP_RECV_INFO()
@@ -110,7 +109,6 @@ public:
         request_uri.clear();
         boundary.clear();
         referer.clear();
-        secFetchDest.clear();
         method = QUERY_METHOD::NONE;
     }
 };

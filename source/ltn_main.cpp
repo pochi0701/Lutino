@@ -296,11 +296,11 @@ int Finalize(void)
 {
 	delete catalog;
 	//map<wString, wString>::iterator it;
-	//TODO:動作不明
-	for (auto it = session->begin(); it != session->end(); it++) {
-		wString f = it->first;
-		wString s = it->second;
-	}
+	//TODO:終了時にsessionを保存する予定だったが、しないようにする。
+	//for (auto it = session->begin(); it != session->end(); it++) {
+	//	wString f = it->first;
+	//	wString s = it->second;
+	//}
 	delete session;
 
 #ifndef __linux__

@@ -30,6 +30,7 @@ Lutino に組み込まれている TinyJS のネイティブ関数一覧です�
 | `eval(jsCode)` | 任意 | 文字列として渡した式を評価し、その結果を返します。JSON 文字列の評価にも使えます。 |
 | `trace()` | なし | ルートオブジェクト全体をトレース出力します。デバッグ向けです。 |
 | `charToInt(ch)` | `int` | 文字列の先頭 1 文字の文字コードを返します。空文字なら `0`。 |
+| `utf8Length(str)` | `int` | UTF-8 文字列の文字数を返します（バイト数ではありません）。 |
 | `command(path)` | `int` | OS コマンドを実行します。成功時 `1`、失敗時 `0`。 |
 | `header(str)` | `int` | HTTP ヘッダ 1 行を追加します。成功時 `1`。 |
 | `session_start()` | `int` | セッションを開始し、`_SESSION` を初期化します。新規 Cookie を発行したときは `1`、既存セッション再利用時は現状 `0` を返します。 |
@@ -131,7 +132,7 @@ HTTPS クライアントは開発用途であり、接続先の真正性を含�
 | `String.startsWith(lo)` | `int` | 前方一致なら `1`。 |
 | `String.endsWith(lo)` | `int` | 後方一致なら `1`。 |
 | `String.charAt(pos)` | `string` | 指定位置の 1 文字を返します。範囲外は空文字。**バイト単位**です。 |
-| `String.charCodeAt(pos)` | `int` | 指定位置の文字コードを返します。範囲外は `0`。**バイト単位**です。 |
+| `String.charCodeAt(pos)` | `int` | 指定位置の `0`～`255` のバイト値を返します。範囲外は `0`。**バイト単位**です。 |
 | `String.fromCharCode(char)` | `string` | 数値から 1 文字を生成します。`this` は使いません。 |
 | `String.split(separator)` | array | 区切り文字で分割した配列を返します。 |
 | `String.replace(before,after)` | `string` | 最初の 1 件だけ置換します。 |

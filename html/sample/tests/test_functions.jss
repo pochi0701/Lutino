@@ -29,6 +29,9 @@ t("ternary nested branches", (true ? (false ? 1 : 2) : (3 ? 4 : 5)) == 2 && (fal
 
 // Basic globals / utility
 t("charToInt", charToInt("A") == 65);
+t("utf8Length ASCII", utf8Length("hello") == 5);
+t("utf8Length Japanese", utf8Length("日本語") == 3);
+t("utf8Length empty", utf8Length("") == 0);
 t("Integer.parseInt", Integer.parseInt("123") == 123);
 t("Integer.valueOf", Integer.valueOf("A") == 65);
 t("encodeURI", encodeURI("a b") == "a%20b");
@@ -65,6 +68,8 @@ t("String.startsWith", s.startsWith("Hello") == 1);
 t("String.endsWith", s.endsWith("!") == 1);
 t("String.charAt", s.charAt(1) == "e");
 t("String.charCodeAt", s.charCodeAt(1) == 101);
+var utf8ByteString = "堀";
+t("String.charCodeAt UTF-8 bytes are unsigned", utf8ByteString.charCodeAt(0) == 0xE5 && utf8ByteString.charCodeAt(1) == 0xA0 && utf8ByteString.charCodeAt(2) == 0x80);
 t("String.fromCharCode", String.fromCharCode(65) == "A");
 t("String.split+Array.join", s.split(",").join("|") == "Hello| World!");
 t("String.replace", s.replace("World", "TinyJS") == "Hello, TinyJS!");

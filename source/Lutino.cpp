@@ -51,9 +51,9 @@ void LtnStart()
 	}
 	Sleep(1000);
 
-	snprintf(work, 256, "start http://127.0.0.1:%d/", global_param.server_port);
+	snprintf(work, 256, "start http://localhost:%d/", global_param.server_port);
 	system(work);
-	//ShellExecute(NULL, "open", "http://127.0.0.1:8000/", NULL, NULL, SW_SHOW);
+	//ShellExecute(NULL, "open", "http://localhost:8000/", NULL, NULL, SW_SHOW);
 }
 //---------------------------------------------------------------------------
 void LtnStop(void)
@@ -297,7 +297,7 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 		{
 		case IDM_BROWSE:
             char work[256];
-			snprintf(work, 256, "start http://127.0.0.1:%d/", global_param.server_port);
+			snprintf(work, 256, "start http://localhost:%d/", global_param.server_port);
 			system(work);
 			break;
 		case IDM_ABOUT:

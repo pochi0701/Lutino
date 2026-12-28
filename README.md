@@ -9,18 +9,14 @@
 2. `Lutino.exe` を起動します。
 3. `http://localhost:8000/` にアクセスします（既定設定）。
 
-PDF viewer を利用する場合は、起動前に Node.js 22.13 以降を用意して `cd MyPDF` → `npm install` → `npm run build` を実行してください。生成物の `pdfView.jss` とアセットは `system\pdf\` に配置されます（git 管理外）。配布時は `system\pdf\` も `system\` と一緒にコピーします。旧 `html\mypdf\` および `system\pdf\index.html` は配布物から撤去してください。
-
 ### Linux (CMake)
 ```sh
 cmake -S . -B build
 cmake --build build
-cd MyPDF && npm install && npm run build && cd ..
 cmake --install build
 ```
 
 `cmake --install build` の `build` は、`cmake -B build` で指定した**ビルドディレクトリ**です（フォルダー名は任意）。
-`make -C source install` を使う場合も、先に同じ MyPDF ビルドが必要です。viewer の生成物がない場合はインストールを中止します。
 
 ## 主な機能
 - TinyJS によるサーバーサイドスクリプト実行
@@ -29,7 +25,6 @@ cmake --install build
 - Markdown ファイル表示
 - 動画ストリーミング
 - HTTPS/TLS（BearSSL ベンダリング実装）
-- PDF ViewerとDRM
 
 ## 設定ファイル (`ltn.conf`)
 主な設定項目:
