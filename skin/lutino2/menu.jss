@@ -1,4 +1,4 @@
-<?
+﻿<?
 //URLエンコード
 function size_num_read(size) {
     bytes = ["B","KB","MB","GB","TB"];
@@ -14,6 +14,15 @@ function size_num_read(size) {
     }
     //return "<span style=\"font-size: small\">".	round($size, 2).$val."</span>";
     return Math.round((size*100)/100)+bytes[pivot];
+}
+function menuUrl(path) {
+    if (path == base) {
+        return "/?";
+    }
+    if (path.indexOf(base + "/") == 0) {
+        return encodeURI(path.substring(base.length, path.length)) + "/?";
+    }
+    return "?root=" + encodeURI(path);
 }
 //変数取得
 base    = _SERVER.DOCUMENT_ROOT;
@@ -251,7 +260,7 @@ me=_SERVER.SCRIPT_NAME;
                 <?
                     pathParts = sf.split("/");
                     currentPath = "";
-                    print("<li class=\"breadcrumb-item\"><a href=\"?root="+encodeURI(base)+"\"><i class=\"fas fa-home\"></i> Home</a></li>\n");
+                    print("<li class=\"breadcrumb-item\"><a href=\""+menuUrl(base)+"\"><i class=\"fas fa-home\"></i> Home</a></li>\n");
                     
                     for(let j = 1; j < pathParts.length; j++) {
                         if(pathParts[j] != "") {
@@ -260,7 +269,7 @@ me=_SERVER.SCRIPT_NAME;
                                 print("<li class=\"breadcrumb-item active\">"+pathParts[j]+"</li>\n");
                             } else {
                                 pathUrl = base + currentPath;
-                                print("<li class=\"breadcrumb-item\"><a href=\"?root="+encodeURI(pathUrl)+"\">"+pathParts[j]+"</a></li>\n");
+                                print("<li class=\"breadcrumb-item\"><a href=\""+menuUrl(pathUrl)+"\">"+pathParts[j]+"</a></li>\n");
                             }
                         }
                     }
@@ -284,7 +293,7 @@ me=_SERVER.SCRIPT_NAME;
             //親ディレクトリ
             filePath = dirname(root);
             if ( filePath != ""  && filePath.indexOf(base)>=0 ){
-                url = "?root="+encodeURI(filePath);
+                url = menuUrl(filePath);
                 print( "<tr><td><a href=\""+url+"\" class=\"nav-back\"><i class=\"fas fa-level-up-alt\"></i></a></td><td><a href=\""+url+"\" class=\"folder-name\">..</a></td><td></td><td></td><td></td></tr>\n");
             }
             //ディレクトリの場合
@@ -322,7 +331,7 @@ me=_SERVER.SCRIPT_NAME;
                             }else if( file_exists(filePath+"/index.md") ){
                                 url1 = fld+"index.md?action=/system/MarkDownv.jss";
                             }else{
-                                url1 = "?root="+encodeURI(filePath);
+                                url1 = menuUrl(filePath);
                             }
                             print( "<tr><td class=\"file-icon icon-folder\"><i class=\"fas fa-folder\"></i></td><td><a href=\""+url1+"\" class=\"folder-name\">"+basename(file)+"</a></td><td></td><td class=\"file-date\">"+stat.date+"</td><td></td></tr>\n");
                         }
