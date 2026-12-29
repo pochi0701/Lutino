@@ -1,4 +1,4 @@
-<?
+﻿<?
 url = _GET.url;
 ?>
 <!DOCTYPE html>
@@ -38,10 +38,18 @@ url = _GET.url;
         }
         // -->
     </style>
+    <style media="print">
+        .viewer-actions {
+            display: none;
+        }
+    </style>
 </head>
 <body>
     <div class="container">
-        <input type="button" class="btn btn-primary" value="戻る" onClick="(window.history.length>1)?history.back():window.close();">
+        <div class="viewer-actions">
+            <input type="button" class="btn btn-primary" value="戻る" onClick="(window.history.length>1)?history.back():window.close();">
+            <input type="button" class="btn btn-primary" value="印刷" onClick="window.print();">
+        </div>
         <div id="md"></div>
         <script>
             let codes = [];
