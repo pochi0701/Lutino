@@ -356,7 +356,7 @@ me=_SERVER.SCRIPT_NAME;
                                 mime = eval(mimeInfo(filePath));
                                 fileSize = size_num_read(stat.size);
                                 url3 = fl+basename(filePath);
-                                if( mime.fileType == "TYPE_MUSIC"){
+                                if( mime.fileType == "TYPE_MUSIC" || mime.fileType == "TYPE_MUSICLIST"){
                                     if( ext == "mp3" ){
                                         var mp3=eval(JSON.mp3id3tag(filePath));
                                         if( mp3.title.length > 0 ){
@@ -365,7 +365,11 @@ me=_SERVER.SCRIPT_NAME;
                                     }
                                     icon = "fas fa-music";
                                     iconClass = "icon-music";
-                                    url1 = fl+basename(filePath)+"?action=audio.jss";
+                                    if( mime.fileType == "TYPE_MUSICLIST" ){
+                                        url1 = encodeURI(fl+basename(filePath))+"?action=audio.jss";
+                                    }else{
+                                        url1 = fl+basename(filePath)+"?action=audio.jss";
+                                    }
                                     url2 = "";
                                 }else if( mime.fileType == "TYPE_IMAGE" ){
                                     icon = "fas fa-image";

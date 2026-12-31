@@ -42,6 +42,7 @@ public:
     int flush();
     bool peer_closed() { return socket_eof_ && engine() && br_ssl_engine_last_error(engine()) == BR_ERR_IO; }
     void close();
+    void abort();
 
 private:
     enum class Mode {
@@ -467,6 +468,13 @@ TlsConn::close()
 {
     if (!active_) return;
     br_sslio_close(&ioc_);
+    abort();
+}
+
+void
+TlsConn::abort()
+{
+    if (!active_) return;
     if (sock_ != INVALID_SOCKET) {
 #ifdef __linux__
         ::close(sock_);
@@ -544,8 +552,8 @@ ltn_tls_peer_closed(SOCKET socket)
     return conn && conn->peer_closed();
 }
 
-int
-ltn_tls_close(SOCKET socket)
+static int
+close_connection(SOCKET socket, bool graceful)
 {
     std::shared_ptr<TlsConn> conn;
     {
@@ -557,8 +565,24 @@ ltn_tls_close(SOCKET socket)
         conn = it->second;
         g_tls_connections.erase(it);
     }
-    conn->close();
+    if (graceful) {
+        conn->close();
+    } else {
+        conn->abort();
+    }
     return 0;
+}
+
+int
+ltn_tls_close(SOCKET socket)
+{
+    return close_connection(socket, true);
+}
+
+int
+ltn_tls_abort(SOCKET socket)
+{
+    return close_connection(socket, false);
 }
 
 void

@@ -108,7 +108,7 @@ int HTTP_RECV_INFO::http_proxy_response (SOCKET accept_socket)
 
 	int  line = getHeader (sock, lines, content_is_html, t_content_length);
 	if (line < 0) {
-		sClose (sock);
+		transport_abort (sock);
 		return -1;
 	}
 	//for( int i = 0 ; i < line ; i++ ){
@@ -238,7 +238,8 @@ int HTTP_RECV_INFO::http_proxy_response (SOCKET accept_socket)
 		transport_send (accept_socket, lines.c_str (), lines.length (), 0);
 		copy_all (sock, accept_socket);
 	}
-	sClose (sock);
+	// A live upstream may never complete a TLS close handshake.
+	transport_abort (sock);
 	return 0;
 }
 //URIから相手先へ接続しヘッダ送信

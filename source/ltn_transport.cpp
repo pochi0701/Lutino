@@ -62,3 +62,17 @@ int transport_close(SOCKET& socket)
 	}
 	return sClose(socket);
 }
+
+int transport_abort(SOCKET& socket)
+{
+	if (socket == 0 || socket == INVALID_SOCKET) {
+		socket = 0;
+		return 0;
+	}
+	if (ltn_tls_active(socket)) {
+		auto target = socket;
+		socket = 0;
+		return ltn_tls_abort(target);
+	}
+	return sClose(socket);
+}

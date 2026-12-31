@@ -1,0 +1,12 @@
+﻿#EXTM3U
+#EXTINF:42,ローカル曲
+# コメント
+../multimedia/musicPlayer/mailmonster.mp3
+#EXTINF:-1,プロキシ経由
+/-.-https://example.invalid/stream.aac
+#EXTINF:-1,無効
+javascript:alert(1)
+#EXTINF:-1,<img src=x onerror=alert(1)>
+https://example.invalid/stream.aac
+#EXTINF:-1,存在しない音声
+test_audio_playlist_missing.mp3

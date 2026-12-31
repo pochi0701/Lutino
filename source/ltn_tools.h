@@ -61,6 +61,7 @@ extern int      transport_send(SOCKET socket, const char* buffer, unsigned int l
 extern int      transport_recv(SOCKET socket, char* buffer, unsigned int length, int mode);
 extern bool     transport_peer_closed(SOCKET socket);
 extern int      transport_close(SOCKET& socket);
+extern int      transport_abort(SOCKET& socket);
 
 #ifdef __linux__
 extern void     Sleep(unsigned int milliseconds);
