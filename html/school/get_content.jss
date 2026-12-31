@@ -17,7 +17,7 @@
         var dat = loadFromFile("https://www.birdland.co.jp/market/download2.php?version="+version+"&contid="+contid+"&termid="+termid);
         if( dat != "none" && dat.length > 0 ){
           saveToFile(base+"lesson.tgz",dat);
-          command("cd \""+base+"\" && tar zxvf \""+base+"lesson.tgz\"");
+          command("tar -C \""+base+"\" -zxvf \""+base+"lesson.tgz\"");
           unlink( base+"lesson.tgz");
           // ダウンロードしたコンテンツのinitSQL.jssはcourseの行が
           // 既に存在すると件数一致でINSERTをスキップし、purchaseを

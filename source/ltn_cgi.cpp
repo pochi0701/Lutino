@@ -44,16 +44,6 @@ int HTTP_RECV_INFO::http_cgi_response(SOCKET accept_socket)
 	wString script_filename;
 	char* script_exec_name;
 	char ext[4];
-	//WINDOWSでドライブから始まる場合
-	if (send_filename.length()>=2 && send_filename[1] != ':') {
-		// TODO server_rootを使うべきだが以下のコードは出来てない
-		char cwd[FILENAME_MAX];
-		debug_log_output("WARNING: send_filename[1] != ':', send_filename = '%s'", send_filename);
-		if (getcwd(cwd, sizeof(cwd)) == NULL) {
-			debug_log_output("getcwd() failed. err = %s", strerror(errno));
-			return -1;
-		}
-	}
 	script_filename = send_filename;
 	script_filename.path_sanitize();
 	int qpos = request_uri.find('?');
@@ -92,22 +82,11 @@ void HTTP_RECV_INFO::jss(SOCKET accept_socket, wString& script_filename, char* q
 	//実行
 	struct sockaddr_in saddr = {};
 	socklen_t socklen;
-	wString next_cwd;
-	//char next_cwd[FILENAME_MAX] = {};
-
-	//指定フォルダにcd
-	next_cwd = script_filename;
-	//strncpy(next_cwd, script_filename, sizeof(next_cwd));
-	next_cwd.cut_after_last_character('/');
 	struct stat results;
 	if (stat(script_filename.nkfcnv("Ws").c_str(), &results) != 0)
 	{
 		debug_log_output("Cannot stat file! '%s'\n", script_filename);
 		return;
-	}
-	//指定フォルダにCD
-	if (chdir(wString(next_cwd).nkfcnv("Ws").c_str()) != 0) {
-		debug_log_output("chdir failed. err = %s", strerror(errno));
 	}
 	int size = results.st_size;
 	std::unique_ptr<char[]> buffer(new char[size + 1]);
@@ -132,6 +111,7 @@ void HTTP_RECV_INFO::jss(SOCKET accept_socket, wString& script_filename, char* q
 
 
 	CTinyJS  javaScriptThread(accept_socket);
+	javaScriptThread.scriptDirectory = wString::extract_file_dir(script_filename);
 	registerFunctions(&javaScriptThread);
 	registerMathFunctions(&javaScriptThread);
 	//insert Environment to js

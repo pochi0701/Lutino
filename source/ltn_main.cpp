@@ -41,6 +41,7 @@ static void daemon_init(void);
 static void set_user_id(char* user, char* group);
 static void setup_SIGCHLD(void);
 static void catch_SIGCHLD(int signo);
+static volatile sig_atomic_t batch_pid = -1;
 #endif
 // ********************************
 // カレントディレクトリ名
@@ -72,12 +73,19 @@ int Lutinomain(void* arg)
 	char flag_daemon = FALSE;
 	/* スレッド用パラメータ */
 #ifdef __linux__
-        strcpy(Application, argv[0]);
-        if( Application[0] == '.' ){
-	        std::ignore = getcwd(Application, sizeof(Application));
-        }else{
-            cut_after_last_character(Application,'/');
-        }
+	if (argv[0][0] == '.' || strchr(argv[0], '/') == NULL) {
+		if (!getcwd(Application, sizeof(Application))) return -1;
+	}
+	else {
+		snprintf(Application, sizeof(Application), "%s", argv[0]);
+		cut_after_last_character(Application, '/');
+		if (Application[0] != '/') {
+			char cwd[FILENAME_MAX];
+			if (!getcwd(cwd, sizeof(cwd))) return -1;
+			wString dir = wString(cwd) + "/" + Application;
+			snprintf(Application, sizeof(Application), "%s", dir.c_str());
+		}
+	}
 #else
 	IGNORE_PARAMETER(arg);
 	HANDLE handle = NULL;
@@ -179,18 +187,26 @@ int Lutinomain(void* arg)
 	//if (global_param.flag_auto_detect == TRUE) {
     // 以下子プロセス部
 #ifdef __linux__
+	sigset_t childMask, oldMask;
+	sigemptyset(&childMask);
+	sigaddset(&childMask, SIGCHLD);
+	sigprocmask(SIG_BLOCK, &childMask, &oldMask);
 	int pid = fork();
 	if (pid < 0) // fork失敗チェック
 	{
+		sigprocmask(SIG_SETMASK, &oldMask, NULL);
 		perror("fork");
 		exit(1);
 	}
 	if (pid == 0)
 	{
+		sigprocmask(SIG_SETMASK, &oldMask, NULL);
 		// 以下子プロセス部
 		batch(NULL);
 		exit(0);
 	}
+	batch_pid = pid;
+	sigprocmask(SIG_SETMASK, &oldMask, NULL);
 #else
 	//かえって遅い気がします。
 	//*HANDLE handle = _beginthreadex(NULL,0,functionptr,(void*)param,0,NULL);
@@ -260,12 +276,6 @@ int Initialize(void)
 #endif
 	//curdir.trim();
 	current_dir = curdir;
-	//ショートカットから呼ばれたときのパッチ。だましですよー
-#ifdef __linux__
-	std::ignore = chdir(current_dir.c_str());
-#else
-	SetCurrentDirectoryA(current_dir.nkfcnv("Ws").c_str());
-#endif
 	/* TODO : work_rootに従って削除すること */
 	if (!wString::directory_exists(curdir + DELIMITER"work")) {
 		wString::create_dir(current_dir + DELIMITER"work");
@@ -403,21 +413,12 @@ static void setup_SIGCHLD(void)
 // **************************************************************************
 static void catch_SIGCHLD(int signo)
 {
-	pid_t child_pid = 0;
-	int child_ret;
-	debug_log_output("catch SIGCHLD!!(signo=%d)\n", signo);
-	// すべての終了している子プロセスに対してwaitpid()を呼ぶ
-	while (1)
-	{
-		child_pid = waitpid(-1, &child_ret, WNOHANG);
-		if (child_pid <= 0)	// 全部waitpidが終わると、-1が戻る
-		{
-			break;
-		}
-		//debug_log_output("catch_SIGCHILD waitpid()=%d, child_count = %d\n"
-		//, child_pid, child_count);
+	IGNORE_PARAMETER(signo);
+	int saved_errno = errno;
+	if (batch_pid > 0 && waitpid(batch_pid, NULL, WNOHANG) == batch_pid) {
+		batch_pid = -1;
 	}
-	debug_log_output("catch SIGCHLD end.\n");
+	errno = saved_errno;
 	return;
 }
 #endif

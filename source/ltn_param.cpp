@@ -113,12 +113,12 @@ void GLOBAL_PARAM_T::global_param_init(void)
 	server_tls_port = DEFAULT_SERVER_TLS_PORT;
 	// Document Root
 	strncpy(document_root, DEFAULT_DOCUMENT_ROOT, sizeof(document_root)-1);
+	server_root = current_dir;
 	// DebugLog
 	flag_debug_log_output = DEFAULT_FLAG_DEBUG_LOG_OUTPUT;
 #ifndef __linux__
 	/// debuglogを完全パスに
-	wString cwd = wString::get_current_dir();
-	debug_log_filename.sprintf("%s%s%s", cwd.c_str(), DELIMITER, DEFAULT_DEBUG_LOG_FILENAME);
+	debug_log_filename.sprintf("%s%s%s", current_dir.c_str(), DELIMITER, DEFAULT_DEBUG_LOG_FILENAME);
 #else
 	debug_log_filename = DEFAULT_DEBUG_LOG_FILENAME;
 	//strncpy(debug_log_filename, DEFAULT_DEBUG_LOG_FILENAME, sizeof(debug_log_filename)-1);
@@ -126,13 +126,13 @@ void GLOBAL_PARAM_T::global_param_init(void)
 	// スキン情報使用フラグ
 	flag_use_skin = DEFAULT_FLAG_USE_SKIN;
 	// スキン置き場
-	skin_root = DEFAULT_SKINDATA_ROOT;
+	skin_root = current_dir + DELIMITER + DEFAULT_SKINDATA_ROOT;
 	//strncpy(skin_root, DEFAULT_SKINDATA_ROOT, sizeof(skin_root)-1);
 	// スキン名
 	skin_name = DEFAULT_SKINDATA_NAME;
 	//strncpy(skin_name, DEFAULT_SKINDATA_NAME, sizeof(skin_name)-1);
 	// ワーク
-	work_root = DEFAULT_WORKROOT_NAME;
+	work_root = current_dir + DELIMITER + DEFAULT_WORKROOT_NAME;
 	// CGIスクリプトの実行を許可するかフラグ
 	flag_execute_cgi = DEFAULT_FLAG_EXECUTE_CGI;
 	// プロクシを許可するかフラグ
@@ -228,7 +228,7 @@ void GLOBAL_PARAM_T::config_file_read(void)
 
 				// debug_log_filename
 				else if (strcasecmp("debug_log_filename", key) == 0) {
-					debug_log_filename = value;
+					debug_log_filename = value[0] == '/' ? wString(value) : current_dir + DELIMITER + value;
 				}
 				// exec_user
 				else if (strcasecmp("exec_user", key) == 0) {
@@ -270,9 +270,10 @@ void GLOBAL_PARAM_T::config_file_read(void)
 					server_root = current_dir;
 					//strncpy(server_root, current_dir.c_str(), sizeof(server_root));
 					// ":"が含まれていなければ、相対パスとみなす
-					if (strchr(value, ':') == NULL) {
+					if (strchr(value, ':') == NULL && strncmp(value, "//", 2) != 0 && strncmp(value, "\\\\", 2) != 0) {
 						//現在のディレクトリを取ってはいけない。現在のディレクトリは不定
-						snprintf(document_root, sizeof(document_root), "%s%s", current_dir.c_str(), value);
+						snprintf(document_root, sizeof(document_root), "%s%s%s", current_dir.c_str(),
+							(value[0] == '/' || value[0] == '\\') ? "" : DELIMITER, value);
 					}
 					else {
 						strncpy(document_root, value, sizeof(document_root)-1);
@@ -301,12 +302,12 @@ void GLOBAL_PARAM_T::config_file_read(void)
 				// skin_root
 				else if (strcasecmp("skin_root", key) == 0) {
 #ifdef __linux__
-					skin_root = value;
+					skin_root = value[0] == '/' ? wString(value) : current_dir + DELIMITER + value;
 #else
 					// ":"が含まれていなければ、相対パスとみなす
-					if (strchr(value, ':') == NULL) {
+					if (strchr(value, ':') == NULL && strncmp(value, "//", 2) != 0 && strncmp(value, "\\\\", 2) != 0) {
 						//現在のディレクトリを取ってはいけない
-						skin_root = current_dir + value;
+						skin_root = current_dir + ((value[0] == '/' || value[0] == '\\') ? "" : DELIMITER) + value;
 						//snprintf(skin_root, sizeof(skin_root), "%s%s", current_dir.c_str(), value);
 					}
 					else {
@@ -344,7 +345,8 @@ void GLOBAL_PARAM_T::config_file_read(void)
 #ifndef __linux__
 				// work_root
 				else if (strcasecmp("work_root", key) == 0) {
-					work_root = value;
+					work_root = (strchr(value, ':') || strncmp(value, "//", 2) == 0 || strncmp(value, "\\\\", 2) == 0)
+						? wString(value) : current_dir + ((value[0] == '/' || value[0] == '\\') ? "" : DELIMITER) + value;
 					// 最後が'/'じゃなかったら、'/'を追加
 					if (work_root.ends_with(DELIMITER) == false) {
 						work_root += DELIMITER;
@@ -481,7 +483,7 @@ int GLOBAL_PARAM_T::config_file_open(void)
 {
 	int         fd;
 #ifdef __linux__
-	fd = myopen(wString(DEFAULT_CONF_FILENAME1), O_BINARY | O_RDONLY);
+	fd = myopen(current_dir + DELIMITER + DEFAULT_CONF_FILENAME1, O_BINARY | O_RDONLY);
 	if (fd >= 0) {
 		printf("config '%s' open.\n", DEFAULT_CONF_FILENAME1);
 		return (fd);
@@ -561,15 +563,13 @@ void GLOBAL_PARAM_T::config_sanity_check()
 {
 	// struct stat sb;
 #ifdef __linux__
-	char cwd[FILENAME_MAX];
-	char buf[FILENAME_MAX];
 	if (document_root[0] != '/') {
-		if (getcwd(cwd, sizeof(cwd)) == NULL) {
-			debug_log_output("document_root: getcwd(): %s", strerror(errno));
+		wString absoluteRoot = current_dir + DELIMITER + document_root;
+		if (absoluteRoot.length() >= sizeof(document_root)) {
+			debug_log_output("document_root is too long");
 			exit(-1);
 		}
-		snprintf(buf, sizeof(buf), "%s/%s", cwd, document_root);
-		strncpy(document_root, buf, sizeof(document_root)-1);
+		strcpy(document_root, absoluteRoot.c_str());
 		debug_log_output("concatenated document_root: '%s'", document_root);
 	}
 #endif
@@ -579,6 +579,9 @@ void GLOBAL_PARAM_T::config_sanity_check()
 		strncpy(document_root, DEFAULT_DOCUMENT_ROOT
 			, sizeof(document_root)-1);
 	}
+#ifdef __linux__
+	server_root = wString::extract_file_dir(wString(document_root));
+#endif
 	if (!wString::directory_exists(document_root))
 	{
 		//stat(document_root, &sb) != 0) {

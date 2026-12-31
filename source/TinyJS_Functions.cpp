@@ -48,7 +48,7 @@ using namespace std;
 void headerCheckPrint(SOCKET mysocket, int* printed, wString* headerBuf, int flag);
 wString _DBConnect(const wString& database);
 int     _DBDisConnect(wString& key);
-wString _DBSQL(const wString& key, wString& sql);
+wString _DBSQL(const wString& key, wString& sql, const wString& scriptDirectory);
 
 //extern vector<multipart*> mp;
 
@@ -537,10 +537,9 @@ void scDBDisConnect(CScriptVar* c, void* userdata)
 void scDBSQL(CScriptVar* c, void* userdata)
 {
 #ifdef DB
-	IGNORE_PARAMETER(userdata);
 	wString str = c->getParameter("this")->getString();
 	wString sql = c->getParameter("sqltext")->getString();
-	wString ret = _DBSQL(str, sql);
+	wString ret = _DBSQL(str, sql, static_cast<CTinyJS*>(userdata)->scriptDirectory);
 	c->getReturnVar()->setString(ret);
 #endif
 }
@@ -692,11 +691,28 @@ void scArrayJoin(CScriptVar* c, void* userdata)
 
 	c->getReturnVar()->setString(sstr.c_str());
 }
+static wString scriptPath(void* userdata, const wString& input, bool expandEnv = false)
+{
+	if (input.starts_with("http://") || input.starts_with("https://")) {
+		return input;
+	}
+	wString path = expandEnv ? wString::replace_env(input) : input;
+	CTinyJS* js = static_cast<CTinyJS*>(userdata);
+	if (!path.length() || path.starts_with("http://") || path.starts_with("https://") ||
+		!js->scriptDirectory.length() || path[0] == '/'
+#ifndef __linux__
+		|| path[0] == '\\' || (path.length() >= 2 && path[1] == ':')
+#endif
+		) {
+		return path;
+	}
+	return js->scriptDirectory + DELIMITER + path;
+}
+
 //ファイル存在チェック
 void scFileExists(CScriptVar* c, void* userdata)
 {
-	IGNORE_PARAMETER(userdata);
-	wString path = c->getParameter("path")->getString();
+	wString path = scriptPath(userdata, c->getParameter("path")->getString());
 	//int flag = wString::file_exists(path);
 	int flag = path.file_exists();
 	c->getReturnVar()->setInt(flag);
@@ -704,8 +720,7 @@ void scFileExists(CScriptVar* c, void* userdata)
 //ディレクトリ存在チェック
 void scDirExists(CScriptVar* c, void* userdata)
 {
-	IGNORE_PARAMETER(userdata);
-	wString path = c->getParameter("path")->getString();
+	wString path = scriptPath(userdata, c->getParameter("path")->getString());
 	int flag = wString::directory_exists(path);
 	c->getReturnVar()->setInt(flag);
 }
@@ -773,8 +788,7 @@ void scBasename(CScriptVar* c, void* userdata)
 //ScanDir
 void scScanDir(CScriptVar* c, void* userdata)
 {
-	IGNORE_PARAMETER(userdata);
-	wString path = c->getParameter("path")->getString();
+	wString path = scriptPath(userdata, c->getParameter("path")->getString());
 	wString json = wString::enum_folder_json(path);
 	c->getReturnVar()->setString(json);
 }
@@ -821,24 +835,21 @@ void scToUpperCase(CScriptVar* c, void* userdata)
 //ファイル属性など
 void scFileStats(CScriptVar* c, void* userdata)
 {
-	IGNORE_PARAMETER(userdata);
-	wString path = c->getParameter("path")->getString();
+	wString path = scriptPath(userdata, c->getParameter("path")->getString());
 	wString json = wString::file_stats(path);
 	c->getReturnVar()->setString(json);
 }
 //ファイル属性など
 void scFileDate(CScriptVar* c, void* userdata)
 {
-	IGNORE_PARAMETER(userdata);
-	wString path = c->getParameter("path")->getString();
+	wString path = scriptPath(userdata, c->getParameter("path")->getString());
 	wString json = wString::file_stats(path, 1);
 	c->getReturnVar()->setString(json);
 }
 //ファイル内容取得
 void scLoadFromFile(CScriptVar* c, void* userdata)
 {
-	IGNORE_PARAMETER(userdata);
-	wString path = c->getParameter("path")->getString();
+	wString path = scriptPath(userdata, c->getParameter("path")->getString(), true);
 	wString data;
 	data.load_from_file(path);
 	c->getReturnVar()->setString(data);
@@ -846,8 +857,7 @@ void scLoadFromFile(CScriptVar* c, void* userdata)
 //CSV内容取得
 void scLoadFromCSV(CScriptVar* c, void* userdata)
 {
-	IGNORE_PARAMETER(userdata);
-	wString path = c->getParameter("path")->getString();
+	wString path = scriptPath(userdata, c->getParameter("path")->getString());
 	wString data;
 	data.load_from_csv(path);
 	c->getReturnVar()->setString(data);
@@ -855,8 +865,7 @@ void scLoadFromCSV(CScriptVar* c, void* userdata)
 //ファイル削除
 void scUnlink(CScriptVar* c, void* userdata)
 {
-	IGNORE_PARAMETER(userdata);
-	wString path = c->getParameter("path")->getString();
+	wString path = scriptPath(userdata, c->getParameter("path")->getString());
 #ifdef __linux__
 #else
 #endif
@@ -867,8 +876,7 @@ void scUnlink(CScriptVar* c, void* userdata)
 //ファイル作成
 void scTouch(CScriptVar* c, void* userdata)
 {
-	IGNORE_PARAMETER(userdata);
-	wString path = c->getParameter("path")->getString();
+	wString path = scriptPath(userdata, c->getParameter("path")->getString());
 	int ret = true;
 	int fd = myopen(path, O_CREAT | O_APPEND | O_WRONLY | O_BINARY, S_IREAD | S_IWRITE);
 	if (fd < 0) {
@@ -882,25 +890,22 @@ void scTouch(CScriptVar* c, void* userdata)
 //リネーム
 void scRename(CScriptVar* c, void* userdata)
 {
-	IGNORE_PARAMETER(userdata);
-	wString pathf = c->getParameter("pathf")->getString();
-	wString patht = c->getParameter("patht")->getString();
+	wString pathf = scriptPath(userdata, c->getParameter("pathf")->getString());
+	wString patht = scriptPath(userdata, c->getParameter("patht")->getString());
 	int ret = wString::rename_file(pathf, patht);
 	c->getReturnVar()->setInt(ret);
 }
 //フォルダ作成
 void scMkdir(CScriptVar* c, void* userdata)
 {
-	IGNORE_PARAMETER(userdata);
-	wString path = c->getParameter("path")->getString();
+	wString path = scriptPath(userdata, c->getParameter("path")->getString());
 	int ret = wString::create_dir(path);
 	c->getReturnVar()->setInt(ret);
 }
 //フォルダ削除
 void scRmdir(CScriptVar* c, void* userdata)
 {
-	IGNORE_PARAMETER(userdata);
-	wString path = c->getParameter("path")->getString();
+	wString path = scriptPath(userdata, c->getParameter("path")->getString());
 #ifdef __linux__
 #else
 #endif
@@ -911,8 +916,7 @@ void scRmdir(CScriptVar* c, void* userdata)
 //ファイル保存
 void scSaveToFile(CScriptVar* c, void* userdata)
 {
-	IGNORE_PARAMETER(userdata);
-	wString path = c->getParameter("path")->getString();
+	wString path = scriptPath(userdata, c->getParameter("path")->getString(), true);
 	wString data = c->getParameter("data")->getString();
 	int res = data.save_to_file(path);
 	int ret = (res == 0) ? true : false;
@@ -921,14 +925,40 @@ void scSaveToFile(CScriptVar* c, void* userdata)
 //command実行
 void scCommand(CScriptVar* c, void* userdata)
 {
-	IGNORE_PARAMETER(userdata);
 	wString ppath = c->getParameter("path")->getString();
+	CTinyJS* js = static_cast<CTinyJS*>(userdata);
 #ifdef __linux__
-#else
-	ppath = ppath.nkfcnv("Ws");
-#endif
+	if (js->scriptDirectory.length()) {
+		wString quoted = "'";
+		for (unsigned int i = 0; i < js->scriptDirectory.length(); i++) {
+			if (js->scriptDirectory[i] == '\'') quoted += "'\\''";
+			else quoted += js->scriptDirectory.substr(i, 1);
+		}
+		quoted += "'";
+		ppath = "cd " + quoted + " && " + ppath;
+	}
 	int res = system(ppath.c_str());
 	int ret = (res == 0) ? true : false;
+#else
+	const char* shell = getenv("COMSPEC");
+	if (!shell || !*shell) shell = "cmd.exe";
+	wString command = "\"" + wString(shell) + "\" /c " + ppath.nkfcnv("Ws");
+	wString directory = js->scriptDirectory.nkfcnv("Ws");
+	STARTUPINFOA startup = {};
+	startup.cb = sizeof(startup);
+	PROCESS_INFORMATION process = {};
+	int ret = false;
+	if (CreateProcessA(shell, command.c_str(), NULL, NULL, FALSE, 0, NULL,
+		directory.length() ? directory.c_str() : NULL, &startup, &process)) {
+		DWORD exitCode = 1;
+		if (WaitForSingleObject(process.hProcess, INFINITE) == WAIT_OBJECT_0 &&
+			GetExitCodeProcess(process.hProcess, &exitCode)) {
+			ret = (exitCode == 0);
+		}
+		CloseHandle(process.hThread);
+		CloseHandle(process.hProcess);
+	}
+#endif
 	c->getReturnVar()->setInt(ret);
 }
 //Header
@@ -1004,18 +1034,16 @@ void scSetCookie(CScriptVar* c, void* userdata)
 }
 void scFileCopy(CScriptVar* c, void* userdata)
 {
-	IGNORE_PARAMETER(userdata);
-	wString pathf = c->getParameter("pathf")->getString();
-	wString patht = c->getParameter("patht")->getString();
+	wString pathf = scriptPath(userdata, c->getParameter("pathf")->getString());
+	wString patht = scriptPath(userdata, c->getParameter("patht")->getString());
 	int res = wString::FileCopy(pathf, patht);
 	int ret = (res == 0) ? true : false;
 	c->getReturnVar()->setInt(ret);
 }
 void scMp3Id3Tag(CScriptVar* c, void* userdata)
 {
-	IGNORE_PARAMETER(userdata);
 	mp3* mp3instance = new mp3();
-	wString path = c->getParameter("path")->getString();
+	wString path = scriptPath(userdata, c->getParameter("path")->getString());
 #ifdef __linux__
 #else
 	path = path.nkfcnv("Ws");
@@ -1375,7 +1403,7 @@ void registerFunctions(CTinyJS* tinyJS)
 	tinyJS->addNative("function Object.keys(obj)", scKeys, 0);
 	tinyJS->addNative("function charToInt(ch)", scCharToInt, 0); //  convert a character to an int - get its value
 	tinyJS->addNative("function utf8Length(str)", scUtf8Length, 0); // count UTF-8 characters
-	tinyJS->addNative("function command(path)", scCommand, 0);
+	tinyJS->addNative("function command(path)", scCommand, tinyJS);
 	tinyJS->addNative("function header(str)", scHeader, tinyJS);
 	tinyJS->addNative("function session_start()", scSessionStart, tinyJS);
 	tinyJS->addNative("function setCookie(name,value,expire)", scSetCookie, tinyJS);
@@ -1417,10 +1445,10 @@ void registerFunctions(CTinyJS* tinyJS)
 	tinyJS->addNative("function String.nkfconv(format)", scNKFConv, 0); // language code convert
 	tinyJS->addNative("function DBConnect(dbn)", scDBConnect, 0); // Connect to DB
 	tinyJS->addNative("function String.DBDisConnect()", scDBDisConnect, 0); // DisConnect to DB
-	tinyJS->addNative("function String.SQL(sqltext)", scDBSQL, 0); // Execute SQL
+	tinyJS->addNative("function String.SQL(sqltext)", scDBSQL, tinyJS); // Execute SQL
 	tinyJS->addNative("function String.sqlBind(params)", scSqlBind, 0); // Safely bind :key placeholders into a SQL string
 
-	tinyJS->addNative("function JSON.mp3id3tag(path)", scMp3Id3Tag, 0);
+	tinyJS->addNative("function JSON.mp3id3tag(path)", scMp3Id3Tag, tinyJS);
 	tinyJS->addNative("function JSON.stringify(obj, replacer)", scJSONStringify, 0); // convert to JSON. replacer is ignored at the moment
 
 	// JSON.parse is left out as you can (unsafely!) use eval instead
@@ -1433,22 +1461,22 @@ void registerFunctions(CTinyJS* tinyJS)
 	tinyJS->addNative("function String.ltrim()", scLTrim, 0);
 	tinyJS->addNative("function print(text)", js_print, tinyJS);
 	tinyJS->addNative("function htmlspecialchars(uri)", scHtmlSpecialChars, 0);
-	tinyJS->addNative("function file_exists(path)", scFileExists, 0);
-	tinyJS->addNative("function dir_exists(path)", scDirExists, 0);
-	tinyJS->addNative("function scandir(path)", scScanDir, 0);
+	tinyJS->addNative("function file_exists(path)", scFileExists, tinyJS);
+	tinyJS->addNative("function dir_exists(path)", scDirExists, tinyJS);
+	tinyJS->addNative("function scandir(path)", scScanDir, tinyJS);
 	tinyJS->addNative("function extractFileExt(uri)", scExtractFileExt, 0);
 	tinyJS->addNative("function mimeInfo(uri)", scMimeInfo, 0);
-	tinyJS->addNative("function file_stat(path)", scFileStats, 0);
-	tinyJS->addNative("function filedate(path)", scFileDate, 0);
-	tinyJS->addNative("function loadFromFile(path)", scLoadFromFile, 0);
-	tinyJS->addNative("function loadFromCSV(path)", scLoadFromCSV, 0);
-	tinyJS->addNative("function unlink(path)", scUnlink, 0);
-	tinyJS->addNative("function touch(path)", scTouch, 0);
-	tinyJS->addNative("function rename(pathf,patht)", scRename, 0);
-	tinyJS->addNative("function mkdir(path)", scMkdir, 0);
-	tinyJS->addNative("function rmdir(path)", scRmdir, 0);
-	tinyJS->addNative("function saveToFile(path,data)", scSaveToFile, 0);
-	tinyJS->addNative("function copy(pathf,patht)", scFileCopy, 0);
+	tinyJS->addNative("function file_stat(path)", scFileStats, tinyJS);
+	tinyJS->addNative("function filedate(path)", scFileDate, tinyJS);
+	tinyJS->addNative("function loadFromFile(path)", scLoadFromFile, tinyJS);
+	tinyJS->addNative("function loadFromCSV(path)", scLoadFromCSV, tinyJS);
+	tinyJS->addNative("function unlink(path)", scUnlink, tinyJS);
+	tinyJS->addNative("function touch(path)", scTouch, tinyJS);
+	tinyJS->addNative("function rename(pathf,patht)", scRename, tinyJS);
+	tinyJS->addNative("function mkdir(path)", scMkdir, tinyJS);
+	tinyJS->addNative("function rmdir(path)", scRmdir, tinyJS);
+	tinyJS->addNative("function saveToFile(path,data)", scSaveToFile, tinyJS);
+	tinyJS->addNative("function copy(pathf,patht)", scFileCopy, tinyJS);
 	tinyJS->addNative("function shutdown(password)", scShutDown, 0);
 	tinyJS->addNative("function change_config(key,value,password)", scChangeConfig, 0);
 	tinyJS->addNative("function ssdp()", scSSDP, 0);

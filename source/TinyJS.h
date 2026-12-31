@@ -373,6 +373,7 @@ class CTinyJS
 public:
 	CTinyJS(SOCKET mysocket);
 	~CTinyJS();
+	wString        scriptDirectory;
 	wString        outBuffer;
 	wString        prBuffer;
 	int            prPos;

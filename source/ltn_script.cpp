@@ -53,6 +53,7 @@ unsigned int __stdcall batch(void* ptr)
 		wString buffer;
         buffer.load_from_file (script_filename);
         CTinyJS  s(INVALID_SOCKET);
+		s.scriptDirectory = wString::extract_file_dir(script_filename);
         registerFunctions (&s);
         registerMathFunctions (&s);
         s.execute (buffer);

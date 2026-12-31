@@ -104,6 +104,15 @@
     testDDL("insert 1", "insert into t_sort(id) values(1);");
     testSelect("order asc", "select id from t_sort order by id asc;", "-10");
     testSelect("order desc", "select id from t_sort order by id desc;", "1");
+
+    // CSV paths in SQL are relative to the executing JSS.
+    var csvPath = ".lutino-sql-" + randomUUID() + ".csv";
+    saveToFile(csvPath, "id,name\n1,path-test\n");
+    database.SQL("drop table t_path_import;");
+    testDDL("import relative CSV", "create table t_path_import from '" + csvPath + "';");
+    testSelect("read relative CSV", "select * from t_path_import;", "path-test");
+    database.SQL("drop table t_path_import;");
+    unlink(csvPath);
     
     // ============= Test Summary =============
     print("<section class='summary'><h2>テスト結果</h2><p>合計: " + test_count + "　成功: <span class='status-pass'>" + pass_count + "</span>　失敗: <span class='status-fail'>" + (test_count - pass_count) + "</span></p>");

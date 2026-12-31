@@ -1659,7 +1659,7 @@ void Database::Save(void)
 }
 ////////////////////////////////////////////////////////////////////////////
 //-1:エラー
-int Database::SQL(const wString& sqltext, wString& retStr)
+int Database::SQL(const wString& sqltext, wString& retStr, const wString& scriptDirectory)
 {
 	condition        cond;
 	unsigned char    token[256];
@@ -1920,7 +1920,16 @@ int Database::SQL(const wString& sqltext, wString& retStr)
 				// ファイル名前はSJIS。今後変化する可能性がある。
 				// FILE* rs = fopen(wString(reinterpret_cast<char*>(token)).nkfcnv("Ws").c_str(), "r");
 				// myopenでSJISにするのでここではSJISにしない
-				int fd = myopen(wString(reinterpret_cast<char*>(token)).c_str(), O_RDONLY | O_BINARY, S_IREAD);
+				wString filename(reinterpret_cast<char*>(token));
+				if (filename.length() && scriptDirectory.length() &&
+					filename[0] != '/'
+#ifndef __linux__
+					&& filename[0] != '\\' && !(filename.length() >= 2 && filename[1] == ':')
+#endif
+					) {
+					filename = scriptDirectory + DELIMITER + filename;
+				}
+				int fd = myopen(filename, O_RDONLY | O_BINARY, S_IREAD);
 				if (fd < 0) {
 					//debug_log_output ("%s(%d):CREATE TABLE FROM (%s) Error.", __FILE__, __LINE__, token);
 					//return false;
@@ -2562,8 +2571,9 @@ int DBCatalog::LoadFromFile(void)
 	char   name[1024] = {};
 	dblist.clear();
 	//オープン
-	if (!wString::file_exists(CATFILE)) return 0;
-	auto fd = myopen(CATFILE, O_RDONLY | O_BINARY);
+	wString path = current_dir + DELIMITER + CATFILE;
+	if (!wString::file_exists(path)) return 0;
+	auto fd = myopen(path, O_RDONLY | O_BINARY);
 	if (fd < 0) {
 		debug_log_output("Database Catalog open error %s", CATFILE);
 		return -1;
@@ -2680,13 +2690,13 @@ int _DBDisConnect(wString& key)
 /// <param name="key">データベース接続を識別するためのキー。</param>
 /// <param name="sql">実行するSQLクエリ。</param>
 /// <returns>SQLクエリの実行結果、またはエラーメッセージを含むwString。キーが見つからない場合は"ERROR KEY NOT FOUND"を返します。</returns>
-wString _DBSQL(const wString& key, wString& sql)
+wString _DBSQL(const wString& key, wString& sql, const wString& scriptDirectory)
 {
 	if (connects->count(key) > 0) {
 		std::lock_guard<std::mutex> lock(mtx);
 		wString retStr;
 		Database* db = (*connects)[key];
-		int ret = db->SQL(sql, retStr);
+		int ret = db->SQL(sql, retStr, scriptDirectory);
 		char* msg = NULL;
 		switch (ret) {
 		case -1:

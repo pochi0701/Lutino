@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ja">
 <head>
     <meta charset="utf-8">
@@ -6,7 +6,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
     <link rel="stylesheet" type="text/css" href="index.css">
 </head>
 <body>
@@ -17,7 +16,7 @@
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarSupportedContent" aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
                 <span class="navbar-toggler-icon"></span>
             </button>
-            <div class="collapse navbar-collapse flex-grow-1 text-end" id="myNavbar">
+            <div class="collapse navbar-collapse flex-grow-1 text-end" id="navbarSupportedContent">
                 <ul class="navbar-nav ms-auto flex-nowrap">
                     <li><a href="/" class="nav-link m-2 menu-item" target="_top">Home</a></li>
                 </ul>
@@ -30,50 +29,100 @@
         </div>
     </div>
     <div class="container d-flex align-items-center justify-content-center">
-        <table>
-            <tr id="icons0"></tr>
-            <tr id="icons0e"></tr>
-            <tr id="icons1"></tr>
-            <tr id="icons1e"></tr>
-            <tr id="icons2"></tr>
-            <tr id="icons2e"></tr>
-            <tr id="icons3"></tr>
-            <tr id="icons3e"></tr>
-        </table>
+        <table><tbody id="menuRows"></tbody></table>
     </div>
+    <p id="menuError" class="text-center" role="alert" hidden>メニューの読み込みに失敗しました。</p>
     <div>
         <div class="text-end"><img src="images/birdland_logo.png"/> </div>
     </div>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js" integrity="sha384-FKyoEForCGlyvwx9Hj09JcYn3nv7wiPVlz7YYwJrWVcXK/BmnVDxM+D2scQbITxI" crossorigin="anonymous"></script>
     <script>
-        function setup(url) {
-            axios.get(`/data/setup.json`)
+        function safeUrl(value, image) {
+            if (!value || !value.trim()) return "";
+            try {
+                const url = new URL(value, window.location.href);
+                const allowed = image ? ["http:", "https:"] : ["http:", "https:", "mailto:", "tel:"];
+                return allowed.includes(url.protocol) ? url.href : "";
+            } catch (error) {
+                return "";
+            }
+        }
+
+        function createImage(markup) {
+            const template = document.createElement("template");
+            template.innerHTML = markup;
+            const source = template.content.querySelector("img");
+            if (source) {
+                const image = document.createElement("img");
+                const src = safeUrl(source.getAttribute("src") || "", true);
+                if (!src) return null;
+                image.src = src;
+                ["width", "height", "border", "alt", "title", "data-bs-toggle", "data-bs-placement"].forEach(function (name) {
+                    if (source.hasAttribute(name)) image.setAttribute(name, source.getAttribute(name));
+                });
+                return image;
+            }
+            if (template.content.querySelector("#qrcodeCanvas1")) {
+                const qr = document.createElement("div");
+                qr.id = "qrcodeCanvas1";
+                return qr;
+            }
+            return null;
+        }
+
+        function setup() {
+            fetch("/data/setup.json")
                 .then(function (response) {
-                    const repl  = "<?print (getLocalAddress() + ':' + getLocalPort());?>"
-                    let setup = eval(response.data);
-                    let contents = "";
-                    let contentse = "";
+                    if (!response.ok) throw new Error("Menu configuration request failed");
+                    return response.json();
+                })
+                .then(function (entries) {
+                    const repl = "<?print (getLocalAddress() + ':' + getLocalPort());?>";
+                    if (!Array.isArray(entries)) throw new Error("Invalid menu configuration");
+                    const rows = document.getElementById("menuRows");
+                    let icons = document.createElement("tr");
+                    let titles = document.createElement("tr");
                     let line = 0;
-                    for( let i = 0 ; i < setup.length ; i++){
-                        if( setup[i].url.length > 0 ){
-                            if( setup[i].url.indexOf('%LOCALADDRESS%') >= 0 ){
-                                setup[i].url = setup[i].url.replace('%LOCALADDRESS%',repl);
-                            }
-                            contents += '<td><a href="'+setup[i].url+'">'+setup[i].image+'</a></td>\n';
-                            contentse += '<td class="title-cell">'+setup[i].title+'</td>\n';
-                        }else{
-                            document.getElementById('icons'+line).innerHTML = contents;
-                            document.getElementById('icons'+line+'e').innerHTML = contentse;
-                            contents = "";
-                            contentse = "";
-                            line += 1;
+                    function appendRow() {
+                        if (icons.childNodes.length) {
+                            icons.id = "icons" + line;
+                            titles.id = "icons" + line + "e";
+                            rows.appendChild(icons);
+                            rows.appendChild(titles);
+                            line++;
+                            icons = document.createElement("tr");
+                            titles = document.createElement("tr");
                         }
                     }
-                    new QRCode(document.getElementById("qrcodeCanvas1"), { width: 96, height: 96, text: "http://<?print (getLocalAddress()+':'+getLocalPort()+'/');?>" });  
-                    return false;
+                    entries.forEach(function (entry) {
+                        if (!entry || typeof entry.url !== "string") throw new Error("Invalid menu entry");
+                        if (!entry.url) {
+                            appendRow();
+                            return;
+                        }
+                        const iconCell = document.createElement("td");
+                        const link = document.createElement("a");
+                        const href = safeUrl(entry.url.replace(/%LOCALADDRESS%/g, repl), false);
+                        if (href) link.href = href;
+                        const image = createImage(typeof entry.image === "string" ? entry.image : "");
+                        if (image) link.appendChild(image);
+                        iconCell.appendChild(link);
+                        icons.appendChild(iconCell);
+
+                        const title = document.createElement("td");
+                        title.className = "title-cell";
+                        title.textContent = typeof entry.title === "string" ? entry.title : "";
+                        titles.appendChild(title);
+                    });
+                    appendRow();
+                    const qr = document.getElementById("qrcodeCanvas1");
+                    if (qr && typeof QRCode !== "undefined") {
+                        new QRCode(qr, { width: 96, height: 96, text: "http://<?print (getLocalAddress()+':'+getLocalPort()+'/');?>" });
+                    }
                 })
                 .catch(function (error) {
-                    console.log(error);
+                    console.error(error);
+                    document.getElementById("menuError").hidden = false;
                 });
         }
         setup();

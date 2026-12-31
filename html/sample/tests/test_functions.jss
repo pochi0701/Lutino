@@ -152,6 +152,25 @@ t("biosUUID", biosUUID().length > 0);
 t("file_exists returns number", file_exists("C:\\\\") == 0 || file_exists("C:\\\\") == 1);
 t("dir_exists returns number", dir_exists("C:\\\\") == 0 || dir_exists("C:\\\\") == 1);
 
+// Relative filesystem paths are resolved against this script, not the server process.
+var pathTestDir = ".lutino-path-test-" + randomUUID();
+var pathTestFile = pathTestDir + "/data.txt";
+var pathTestCopy = pathTestDir + "/copy.txt";
+var pathTestMoved = pathTestDir + "/moved.txt";
+var pathTestAbsolute = dirname(_SERVER.SCRIPT_FILENAME) + "/" + pathTestFile;
+t("relative mkdir", mkdir(pathTestDir) && dir_exists(pathTestDir));
+t("relative save and absolute read", saveToFile(pathTestFile, "path test") && loadFromFile(pathTestAbsolute) == "path test");
+t("relative and parent path read", loadFromFile("./" + pathTestFile) == "path test" && file_exists(pathTestDir + "/../" + pathTestFile));
+t("relative copy and rename", copy(pathTestFile, pathTestCopy) && rename(pathTestCopy, pathTestMoved) && loadFromFile(pathTestMoved) == "path test");
+var pathTestEntries = eval(scandir(pathTestDir));
+t("relative scandir returns full paths", pathTestEntries.length == 2 && file_exists(pathTestEntries[0]) && file_exists(pathTestEntries[1]));
+var commandOk = 1;
+for (var commandIndex = 0; commandIndex < 10; commandIndex++) {
+    if (!command("echo command-test > " + pathTestDir + "/command.txt")) commandOk = 0;
+}
+t("command runs relative to script", commandOk && file_exists(pathTestDir + "/command.txt"));
+t("relative cleanup", unlink(pathTestFile) && unlink(pathTestMoved) && unlink(pathTestDir + "/command.txt") && rmdir(pathTestDir));
+
 print("<section class='summary'><h2>テスト結果</h2><p>合計: " + total + "　成功: <span class='status-pass'>" + pass + "</span>　失敗: <span class='status-fail'>" + (total-pass) + "</span></p></section>");
 ?>
 </section>

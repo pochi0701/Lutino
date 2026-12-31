@@ -348,12 +348,13 @@ int wString::file_exists (void) const
 //パス部分を抽出
 wString wString::extract_file_dir (const wString& str)
 {
-	//todo SJIS/EUC対応するように
-	wString temp (str);
-	int ptr = temp.last_delimiter (DELIMITER);
-	temp.len = ptr;
-	temp.String[ptr] = 0;
-	return temp;
+	int ptr = str.rfind(DELIMITER[0]);
+	if (ptr == wString::npos) return ".";
+	if (ptr == 0) return DELIMITER;
+#ifndef __linux__
+	if (ptr == 2 && str[1] == ':') return str.substr(0, 3);
+#endif
+	return str.substr(0, ptr);
 }
 //---------------------------------------------------------------------------
 
